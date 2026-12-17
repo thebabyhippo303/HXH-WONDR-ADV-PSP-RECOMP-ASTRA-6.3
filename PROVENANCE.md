@@ -9,3 +9,5 @@ PPSSPP v2.0.1 is used as an external input preparation tool. The native host lin
 Wonder Adventure uses PSP low-level ATRAC3. This port uses the system FFmpeg decoder and resampler through their public development headers. The inherited high-level audio helper now selects the codec by PSP format. No codec binaries are bundled.
 
 The local preparation path uses the PPSSPP v2.0.1 Linux AppImage from its official release, pinned by SHA-256. This is a preparation dependency only.
+
+The controller adapter uses the existing Nimbus PSP input engine in Eye of Providence's `renderer/base/native/sagas/psp_input.hpp`. Only the standard PSP controls are enabled for this title. SDL3 is loaded at runtime when available. The EOP header carries its own GPL-3.0-only notice.

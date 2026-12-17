@@ -59,6 +59,7 @@ void machine_init(HostMachine* m) {
   m->next_vblank_us = 16667;
   m->now_us = 0;
   m->start_wall_ms = wall_ms();
+  m->controller.lx = m->controller.ly = 128;
   m->scale = 1;
   m->win_w = 960; m->win_h = 544;
   m->start_hud = 1;

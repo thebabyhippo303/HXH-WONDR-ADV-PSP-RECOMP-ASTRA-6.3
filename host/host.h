@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <ucontext.h>
 #include <stdio.h>
+#include "gamepad.h"
 #include "nimbus_psp_ctx.h"
 #include "nimbus_psp_lift.h"
 #include "nimbus_psp_hle.h"
@@ -139,6 +140,8 @@ typedef struct HostMachine {
 
   // input
   uint32_t pad_buttons;           // live pad state (keyboard)
+  HxhButtons controller;
+  int disable_gamepad;
   uint32_t route_mask;            // scripted pad state for current field
   struct RouteEntry { uint64_t start, end; uint32_t mask; } route[128];
   int route_n;

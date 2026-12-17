@@ -94,6 +94,7 @@ int main(int argc, char** argv) {
       }
       m->scales[m->scale_count++] = (struct ScaleEvent){field, scale};
     }
+    else if (!strcmp(argv[i], "--no-gamepad")) m->disable_gamepad = 1;
     else if (!strcmp(argv[i], "--no-audio")) m->no_audio = 1;
     else if (!strcmp(argv[i], "--verbose")) m->verbose = 1;
     else if (!strcmp(argv[i], "--trace")) { m->verbose = 1; m->hle_trace = 1; }

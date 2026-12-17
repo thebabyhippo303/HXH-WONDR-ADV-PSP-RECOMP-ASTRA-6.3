@@ -25,7 +25,7 @@ from check_disc import check, check_elf, prepare, ERRORS
 SCALES = (1, 2, 3, 4, 6, 8)
 WINDOWS = ("480x272", "960x544", "1280x720", "1440x816", "1920x1080", "2560x1440")
 DEFAULTS = {"iso": "", "scale": 1, "window": WINDOWS[1], "nickname": "Nimbus",
-            "fullscreen": False, "hud": True, "sound": True}
+            "fullscreen": False, "hud": True, "sound": True, "gamepad": True}
 REPO = "https://github.com/thebabyhippo303/HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3"
 
 CSS = b"""
@@ -226,7 +226,8 @@ class Launcher(Gtk.Window):
         add(p, Gtk.Separator())
         self.toggles = {}
         for key, text, hint in (("fullscreen", "Fullscreen", "F11"),
-                                ("hud", "Performance HUD", "F1"), ("sound", "Sound", "")):
+                                ("hud", "Performance HUD", "F1"), ("sound", "Sound", ""),
+                                ("gamepad", "Gamepad", "SDL3")):
             row = add(p, box(12))
             add(row, label(text), True)
             add(row, label(hint, "mono"))
@@ -446,6 +447,8 @@ class Launcher(Gtk.Window):
             args.append("--no-hud")
         if not s["sound"]:
             args.append("--no-audio")
+        if not s["gamepad"]:
+            args.append("--no-gamepad")
         try:
             with (WORK / "host-stdout.log").open("wb") as out:
                 self.proc = subprocess.Popen(args, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
@@ -476,7 +479,7 @@ class Launcher(Gtk.Window):
         area = dlg.get_content_area()
         area.set_border_width(20)
         area.set_spacing(14)
-        add(area, label("Keyboard controls", "title"))
+        add(area, label("Controls", "title"))
         grid = add(area, Gtk.Grid(column_spacing=36, row_spacing=9))
         for i, (action, keys) in enumerate((
                 ("Move or aim", "I  J  K  L"), ("D-pad", "Arrow keys"),
@@ -487,6 +490,10 @@ class Launcher(Gtk.Window):
             grid.attach(label(action), 0, i, 1, 1)
             grid.attach(label(keys, "ok"), 1, i, 1, 1)
         add(area, Gtk.Separator())
+        add(area, label("SDL3 controller", "subtitle"))
+        add(area, label("Move or aim with the left stick. Use the D-pad for menus.\n"
+                        "East confirms and south jumps or goes back.\n"
+                        "Shoulders act as L and R. Back acts as Select.", "dim"))
         add(area, label("Press X at the notice, then Enter at the title.\n"
                         "Up + X selects New Game. Choose Yes with Left, then X.\n"
                         "For the rod lesson, press Down to equip and S to aim.", "dim"))

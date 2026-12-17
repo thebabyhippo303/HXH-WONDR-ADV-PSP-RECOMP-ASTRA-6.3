@@ -44,7 +44,8 @@ typedef struct HostGe {
   GC gc;
   XImage* img;
   uint32_t* xbuf;
-  int has_win;
+  int has_win, focused, pad_connected;
+  HxhGamepad* pad;
   int win_w, win_h;
   int base_w, base_h;
   int fullscreen;
@@ -170,7 +171,11 @@ void present_init(HostMachine* m) {
   present_ensure_image(g, g->base_w, g->base_h);
   XMapWindow(g->dpy, g->win);
   XFlush(g->dpy);
-  g->has_win = 1;
+  g->has_win = g->focused = 1;
+  if (!m->disable_gamepad && !m->route_n) {
+    g->pad = hxh_pad_open();
+    if (!g->pad) machine_log(m, "[input] SDL3 unavailable, using keyboard\n");
+  }
   if (m->start_fullscreen) present_toggle_fullscreen(m);
 }
 
@@ -297,7 +302,9 @@ void present_pump(HostMachine* m) {
     }
     else if (ev.type == KeyRelease) key_event(m, XLookupKeysym(&ev.xkey, 0), 0);
     else if (ev.type == Expose) g->redraw = 1;
+    else if (ev.type == FocusIn) g->focused = 1;
     else if (ev.type == FocusOut) {
+      g->focused = 0;
       m->pad_buttons = 0;
       memset(g_rel_pending, 0, sizeof g_rel_pending);
       g_rel_n = 0;
@@ -403,6 +410,7 @@ void present_close(HostMachine* m) {
   HostGe* g = m->ge;
   if (!g || !g->has_win) return;
   if (g->img) { g->img->data = NULL; XDestroyImage(g->img); g->img = NULL; }
+  hxh_pad_close(g->pad);
   XFreeGC(g->dpy, g->gc);
   XDestroyWindow(g->dpy, g->win);
   XCloseDisplay(g->dpy);
@@ -410,7 +418,7 @@ void present_close(HostMachine* m) {
 }
 
 uint32_t input_current(HostMachine* m) {
-  uint32_t mask = m->pad_buttons;
+  uint32_t mask = m->pad_buttons | m->controller.buttons;
   for (int i = 0; i < m->route_n; i++) {
     if (m->fields >= m->route[i].start && m->fields <= m->route[i].end) mask |= m->route[i].mask;
   }
@@ -554,6 +562,14 @@ void ge_vblank(HostMachine* m) {
   HostGe* g = m->ge;
   if (!g || !g->dec) return;
   present_pump(m);
+  if (g->pad) {
+    m->controller = hxh_pad_poll(g->pad, g->focused);
+    const char* name = hxh_pad_name(g->pad);
+    if (!!name != g->pad_connected) {
+      machine_log(m, "[input] gamepad %s\n", name ? name : "disconnected");
+      g->pad_connected = !!name;
+    }
+  }
   for (int i = 0; i < m->scale_count; ++i)
     if (m->scales[i].field == m->fields) present_set_scale(m, m->scales[i].scale);
   if (m->stop || !g->eop) return;

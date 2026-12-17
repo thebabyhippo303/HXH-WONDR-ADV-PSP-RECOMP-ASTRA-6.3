@@ -33,6 +33,19 @@ FOREST = NEW + advance(2510, 3440, 155) + [
 ]
 
 
+ROPE = FOREST + [
+    "9110-9119:CIRCLE", "9220-9229:CIRCLE", "9320-9438:NORTH",
+    "9439-9465:NORTH+WEST", "9466-9490:NORTH", "9504-9528:WEST",
+    # Equip, enter aim, sweep right and up, then cast when the ring turns pink.
+    "9575-9585:DOWN", "9655-9668:TRIANGLE", "9710-9767:EAST",
+    "9768-9797:NORTH", "9840-9854:TRIANGLE", "9990-10005:CIRCLE",
+    "10120-10135:CIRCLE", "10230-10245:CIRCLE",
+] + advance(10400, 10950, 108) + [
+    # Jump from the rope with forward momentum to land on the far ledge.
+    "10980-11172:NORTH", "11040-11053:CROSS", "11195-11210:CIRCLE",
+]
+
+
 def run(iso, out, name, route, frames, shots, *args):
     log = out / f"{name}.log"
     directory = out / name
@@ -69,8 +82,9 @@ def main():
     if args.saves_only:
         route, fields, shots = NEW, 2720, [1650, 2260, 2530]
     else:
-        route, fields = FOREST, 9100
-        shots = [1650, 2260, 2530, 6980, 7230, 7770, 8290, 8500, 9020]
+        route, fields = ROPE, 11260
+        shots = [1650, 2260, 2530, 6980, 7230, 7770, 8290, 8500, 9020,
+                 9820, 9970, 10040, 11080, 11150, 11220]
     run(iso, out, "story", route, fields, shots, "--nickname", "アストラ")
     slot = out / "test/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN"
     initial = slot.read_bytes()

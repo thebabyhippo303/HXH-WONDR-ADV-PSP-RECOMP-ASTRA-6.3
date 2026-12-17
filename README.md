@@ -6,7 +6,7 @@ A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nim
 
 ## Build and play
 
-For the graphical launcher install Python 3 with PyGObject and GTK 3 (on Ubuntu, `python3-gi gir1.2-gtk-3.0`). Use a Linux x86-64 desktop with X11 or XWayland, Vulkan drivers, Git, Clang 20, make, CMake, Ninja, Python 3, curl, 7-Zip, Xvfb and xauth. Install development headers for X11, PNG, ALSA and FFmpeg (libavcodec, libavutil and libswresample). Eye of Providence has its own build dependencies.
+For the graphical launcher install Python 3 with PyGObject and GTK 3 (on Ubuntu, `python3-gi gir1.2-gtk-3.0`). Use a Linux x86-64 desktop with X11 or XWayland, Vulkan drivers, Git, Clang and Clang++ 20, make, CMake, Ninja, Python 3, curl, 7-Zip, Xvfb and xauth. Install development headers for X11, PNG, ALSA and FFmpeg (libavcodec, libavutil and libswresample). Eye of Providence has its own build dependencies.
 
 ```sh
 git clone https://github.com/thebabyhippo303/HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3.git
@@ -20,7 +20,9 @@ For command-line use, run `scripts/build_all.sh "/path/to/game.iso"` once and `s
 
 Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You may set `PPSSPP` to an existing AppRun or `HXH_ELF` to an already prepared, matching NPJH-50624 ELF. The executable is fixed-address. The native game runs without PPSSPP. Rebuild with `scripts/build_all.sh ISO --force`.
 
-## Keyboard
+## Controls
+
+The optional SDL3 runtime enables hot-plugged controllers. Use the left stick to move and aim. The D-pad maps to the PSP D-pad. The four face buttons map by position. East confirms, south jumps or goes back, and the shoulder buttons act as L and R. Start and Back give Start and Select. Keyboard controls remain available. To use only the keyboard, disable Gamepad or pass `--no-gamepad`.
 
 | Action | Keys |
 |---|---|
@@ -40,7 +42,7 @@ The default save is in `work/memstick/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN`.
 
 ## Replay the first area
 
-Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script creates an isolated save root, starts a story, climbs two ledges, runs across the gap, then checks a save overwrite and a Continue in separate processes. It uses ALSA's null output. It requires a filesystem with hard links for the backup check. Local screenshots and logs go under `work/replay-*`. Inspect the running jump at field 8290, the CLEAR banner at 8500, the rod tutorial at 9020 and the reloaded chapter at 2700. The counter checks alone cannot tell you what is on screen.
+Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script creates an isolated save root, starts a story, climbs two ledges, runs across the gap, swings across the next valley with the rod, then checks a save overwrite and a Continue in separate processes. It uses ALSA's null output. It requires a filesystem with hard links for the backup check. Local screenshots and logs go under `work/replay-*`. Inspect the running jump at field 8290, the CLEAR banner at 8500, the rod lock at 9820, the swing at 9970, the landing confirmation at 11220 and the reloaded chapter at 2700. The counter checks alone cannot tell you what is on screen.
 
 ## Performance
 
@@ -69,6 +71,7 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+47 min** — Completed a paced windowed measurement from fields 7,001 through 9,100.
 - **T+57 min** — Published tagged PSP improvements to Eye of Providence. All 63 EOP tests passed with GPU testing enabled. The comparison retained all 27 sampled 1× pictures and all seven resolution-switch captures, including 8×.
 - **T+59 min** — Verified the tagged build and timed the 8× route in an X11 window.
+- **T+67–70 min** — Locked onto the branch, swung across the ravine and jumped onto the opposite ledge. Tested the SDL3 input bridge using a virtual gamepad. Physical controllers remain unverified.
 
 ## License and credits
 

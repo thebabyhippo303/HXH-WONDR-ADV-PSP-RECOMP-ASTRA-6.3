@@ -7,6 +7,8 @@ WORK="${WORK:-$ROOT/work}"
 CC="${CC:-clang-20}"
 command -v "$CC" >/dev/null 2>&1 || CC=clang
 
+CXX="${CXX:-clang++-20}"
+command -v "$CXX" >/dev/null 2>&1 || CXX=clang++
 HASHI="${HASHI_LIB:-$TOOLS/hashi-lib}"
 LIFT="$ROOT/lift"
 
@@ -57,6 +59,10 @@ echo "== Eye of Providence: $EOP (lib $EOP_LIB)"
 mkdir -p "$ROOT/build"
 echo "== building host"
 cd "$ROOT"
+INPUT_DIR="$EOP/renderer/base/native/sagas"
+[ -f "$INPUT_DIR/psp_input.hpp" ] || INPUT_DIR="$EOP/source/renderer/base/native/sagas"
+[ -f "$INPUT_DIR/psp_input.hpp" ] || { echo "Missing EOP PSP input engine in $EOP" >&2; exit 1; }
+"$CXX" -std=c++17 -O2 -g -I"$INPUT_DIR" -c host/gamepad.cpp -o build/gamepad.o
 python3 -B tools/gen_hle_table.py --strings-from host/*.c host/*.h
 "$CC" -O2 -g \
   -I"$ROOT/host" -I"$ROOT/build" \
@@ -65,11 +71,11 @@ python3 -B tools/gen_hle_table.py --strings-from host/*.c host/*.h
   -I"$EOP_INC" -I"$EOP_INC/providence" \
   -I"$HASHI/components/psp-io/include" \
   "$ROOT/host/main.c" "$ROOT/host/machine.c" "$ROOT/host/hle.c" "$ROOT/host/ge.c" "$ROOT/host/sas.c" "$ROOT/host/audio.c" "$ROOT/host/atrac.c" \
-  "$LIFT/source/lifted.o" \
+  "$LIFT/source/lifted.o" "$ROOT/build/gamepad.o" \
   "$GE/ge_decoder.c" "$GE/ge_ops.c" "$GE/ge_validate.c" "$GE/ge_vtx.c" "$GE/tex_decode.c" "$GE/tex_key.c" \
   "$HASHI/build/components/psp-io/libhashi_psp_io.a" "$HASHI/build/components/psp-cso/libhashi_psp_cso.a" \
   -L"$EOP_LIBDIR" -l"$EOP_LIBNAME" -Wl,-rpath,"$EOP_LIBDIR" \
-  -lX11 -lpng16 -lasound -lavcodec -lavutil -lswresample -lm -lpthread -ldl \
+  -lX11 -lpng16 -lasound -lavcodec -lavutil -lswresample -lm -lpthread -ldl -lstdc++ \
   -o "$ROOT/build/hxh_host.$$.tmp"
 mv -f "$ROOT/build/hxh_host.$$.tmp" "$ROOT/build/hxh_host"
 echo "built: $ROOT/build/hxh_host"
