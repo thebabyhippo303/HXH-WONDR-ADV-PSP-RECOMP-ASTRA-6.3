@@ -51,6 +51,17 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--memstick") && i + 1 < argc) memstick = argv[++i];
     else if (!strcmp(argv[i], "--log") && i + 1 < argc) log_path = argv[++i];
     else if (!strcmp(argv[i], "--headless")) m->headless = 1;
+    else if (!strcmp(argv[i], "--practice-at") && i+1 < argc) {
+      char* end;
+      const char* value = argv[++i];
+      uint64_t at = strtoull(value,&end,10);
+      if (!*value || *end || !at || at>1000000) {
+        fprintf(stderr,"Expected a practice start between 1 and 1000000.\n");
+        return 2;
+      }
+      m->fast_until = at;
+      m->draw_from = at>150 ? at-150 : 1;
+    }
     else if (!strcmp(argv[i], "--fast-until") && i+1 < argc) m->fast_until = strtoull(argv[++i], NULL, 10);
     else if (!strcmp(argv[i], "--stats-from") && i+1 < argc) m->stats_from = strtoull(argv[++i], NULL, 10);
     else if (!strcmp(argv[i], "--pace")) m->pace_headless = 1;
@@ -108,6 +119,17 @@ int main(int argc, char** argv) {
     }
     else if (!strcmp(argv[i], "--shot-dir") && i + 1 < argc) m->shot_dir = argv[++i];
     else { fprintf(stderr, "Unknown option or missing value: %s\n", argv[i]); return 2; }
+  }
+  if (m->draw_from) {
+    if (!m->route_n || m->fast_until != m->route_end+1) {
+      fprintf(stderr,"Practice requires a route ending immediately before handoff.\n");
+      return 2;
+    }
+    for (int i=0;i<m->shot_n;++i)
+      if (m->shot_frames[i] < m->draw_from) {
+        fprintf(stderr,"No screenshots before practice drawing begins.\n");
+        return 2;
+      }
   }
   if (m->scale < 1 || m->scale > 8 || m->scale == 5 || m->scale == 7) {
     fprintf(stderr, "Choose scale 1,2,3,4,6 or 8\n");

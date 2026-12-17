@@ -37,8 +37,12 @@ if [ -z "${HXH_ELF:-}" ] && { [ ! -s "$WORK/NPJH50624.elf" ] || [ "${1:-}" = --f
       mkdir -p "$TOOLS/ppsspp"
       (
         cd "$TOOLS/ppsspp"
-        curl -fL --retry 2 -o PPSSPP.AppImage https://github.com/hrydgard/ppsspp/releases/download/v2.0.1/PPSSPP-v2.0.1-anylinux-x86_64.AppImage
-        printf '%s  %s\n' 410bb04b598ff084a469d9cd77885c1c03f190510e9b6875e6a4d9fecc534a78 PPSSPP.AppImage | sha256sum -c
+        expected=410bb04b598ff084a469d9cd77885c1c03f190510e9b6875e6a4d9fecc534a78
+        if [ ! -f PPSSPP.AppImage ] || [ "$(sha256sum < PPSSPP.AppImage | cut -d' ' -f1)" != "$expected" ]; then
+          curl -fL --retry 2 -o PPSSPP.AppImage.part https://github.com/hrydgard/ppsspp/releases/download/v2.0.1/PPSSPP-v2.0.1-anylinux-x86_64.AppImage
+          printf '%s  %s\n' "$expected" PPSSPP.AppImage.part | sha256sum -c
+          mv PPSSPP.AppImage.part PPSSPP.AppImage
+        fi
         chmod +x PPSSPP.AppImage
         ./PPSSPP.AppImage --appimage-extract > /dev/null
       )

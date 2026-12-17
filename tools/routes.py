@@ -75,7 +75,21 @@ GUARD = FIGHT + [
     "16850-16867:CIRCLE", "16960-16973:CIRCLE", "17070-17080:CIRCLE",
     "17180-17200:L", "17240-17540:CIRCLE",
 ]
-VICTORY = GUARD + rush(17570, 9)
+VICTORY = GUARD + rush(17570, 7)
+
+
+CRATE = VICTORY + [
+    # Pass through the gate before approaching the side of the crate.
+    "19171-19195:WEST", "19196-19276:NORTH", "19367-19396:EAST",
+    "19398-19465:NORTH", "19556-19575:WEST+NORTH", "19576-19643:NORTH",
+    "19735-19742:CIRCLE", "19787-19793:CIRCLE",
+    "19835-19849:WEST+NORTH", "19850-19889:NORTH",
+    "19981-20013:CIRCLE", "20014-20164:CIRCLE+NORTH",
+    # Move to the other face and push onto the weighted plate.
+    "20256-20291:EAST", "20292-20321:NORTH", "20412-20442:WEST",
+    "20534-20565:WEST", "20657-20669:EAST", "20670-20684:NORTH",
+    "20775-20803:CIRCLE", "20804-21003:CIRCLE+NORTH",
+]
 
 
 # Take over between game actions. No save state or game executable is included.

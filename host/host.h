@@ -133,7 +133,7 @@ typedef struct HostMachine {
   double timeout_sec; // wall clock limit (0 none)
   uint64_t start_wall_ms;
   uint64_t pace_deadline_ns;
-  uint64_t fast_until, stats_from;
+  uint64_t fast_until, stats_from, draw_from;
   struct ScaleEvent { uint64_t field; int scale; } scales[32];
   int scale_count, force_refresh;
   int pace_headless, sync_video;

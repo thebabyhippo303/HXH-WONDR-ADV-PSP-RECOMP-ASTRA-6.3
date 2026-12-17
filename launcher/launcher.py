@@ -473,7 +473,7 @@ class Launcher(Gtk.Window):
         combo.connect("changed", lambda c: hint.set_text(LESSONS[c.get_active()][2]))
         combo.set_active(0)
         add(area, Gtk.Separator())
-        add(area, label("The game will replay the opening at high speed.\n"
+        add(area, label("The game runs the opening with rendering deferred.\n"
                         "Take control when YOUR TURN appears.\n"
                         "Each practice run uses its own save in work/practice.", "dim"))
         dlg.show_all()
@@ -501,10 +501,8 @@ class Launcher(Gtk.Window):
             except OSError as e:
                 self.error("Could not create an isolated practice save", e)
                 return
-            args[args.index("--scale")+1] = "1"
             args.extend(["--memstick", folder, "--log", folder / "run.log",
-                         "--route", until(VICTORY, field), "--fast-until", str(field),
-                         "--scale-at", f"{field-30}:{s['scale']}"])
+                         "--route", until(VICTORY, field), "--practice-at", str(field)])
         if s["fullscreen"]:
             args.append("--fullscreen")
         if not s["hud"]:

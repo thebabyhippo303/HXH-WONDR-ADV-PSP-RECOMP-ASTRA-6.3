@@ -26,9 +26,11 @@ Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You ma
 
 ## Practice
 
-**Play** opens the game normally. **Practice** offers the forest path, running jump, fishing rod, pressure plate, the route beyond the barrier, the first fight, the guard lesson and the opened gate. Choose a lesson to start a separate session. The host runs the game from boot with recorded controller input at high speed. Take over when **YOUR TURN** appears. The fast section runs muted at 1× and switches to your chosen scale just before handoff.
+**Play** opens the game normally. **Practice** offers the forest path, running jump, fishing rod, pressure plate, the route beyond the barrier, the first fight, the guard lesson and the opened gate. Choose a lesson to start a separate session. The host runs the game from boot with recorded controller input at high speed. Take over when **YOUR TURN** appears. During the opening, Practice mutes sound and defers GPU submission. The host still runs the original game logic, I/O, callbacks, GE lists and memory transfers. It renders roughly 150 display fields at your chosen scale before handing over control. Normal Play and benchmarks render throughout.
 
 Practice saves and logs are separate from the regular story. Look under `work/practice/session-*`. Each launch starts fresh. The game supplies every scene and runs its own logic throughout the replay.
+
+To verify all eight handoffs against a fully rendered run, use `python3 tests/practice.py /path/to/game.iso`. To repeat just the last check, pass `--reference work/lessons-EXAMPLE --lesson 8` with the actual reference directory printed by the script.
 
 ## Controls
 
@@ -59,6 +61,8 @@ The default save is in `work/memstick/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN`.
 Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script creates an isolated save root, starts a story, climbs two ledges, runs across the gap, swings across the next valley with the rod, lowers the stone barrier, then checks a save overwrite and a Continue in separate processes. It uses ALSA's null output. It requires a filesystem with hard links for the backup check. Local screenshots and logs go under `work/replay-*`. Inspect the running jump at field 8290, the CLEAR banner at 8500, the rod lock at 9820, the swing at 9970, the landing confirmation at 11220, the pressure plate at 12270, the falling barrier at 12430 and the reloaded chapter at 2700. The counter checks alone cannot tell you what is on screen.
 
 Add `--combat` to run through both encounters. Check 15380 for the first opponent, 16800 for the defense lesson, 18150 for the second encounter, 18690 for the gate falling and 18960 for CLEAR. Hold Q to target, use A to rush and hold X to guard.
+
+Use `--crate` for a longer replay that continues through the weighted switch. The crate is in position at field 20900 and the branch is visible at 21160.
 
 ### Input files
 
@@ -122,6 +126,8 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+136 min** — Built the public checkout in an isolated home, using local FFmpeg development files and cached EOP dependencies. The fetched tooling reproduced the original ELF and native object digests.
 - **T+140 min** — Published the optional EOP queue under tag astra-6.3.1. Rechecked the real combat replay and all 63 EOP tests with GPU cases enabled.
 - **T+146 min** — Launched the GTK application through its desktop entry in an isolated X11 session, opened Practice after the second battle and checked the 2× handoff. Rebuilt with the local project dependencies and no paths to the other games.
+- **T+157 min** — Reduced the observed 2× post-fight startup from 98.2 to 46.6 seconds through the desktop launcher. All eight 1× handoff pictures matched the full run.
+- **T+166 min** — Reproduced the weighted-switch puzzle from controller input. Verified the second branch revealed by the falling stone.
 
 ## License and credits
 

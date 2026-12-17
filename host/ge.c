@@ -70,7 +70,8 @@ typedef struct HostGe {
   uint64_t sample_ns, sample_fields, sample_draws;
   uint64_t stats_ns, stats_fields, stats_draws, stats_readbacks;
   uint64_t last_draw_ns, draw_ns[512];
-  int draw_times, redraw, valid_picture;
+  int draw_times, redraw, valid_picture, practice_percent;
+  uint64_t practice_skipped;
   double field_hz, draw_fps, draw_ms;
   int scale;
 } HostGe;
@@ -638,6 +639,30 @@ static void record_rate(HostMachine* m, HostGe* g, int drew) {
   }
 }
 
+static void practice_progress(HostMachine* m) {
+  HostGe* g = m->ge;
+  if (!g->has_win || !g->img || !g->xbuf || !m->fast_until) return;
+  int percent = (int)(m->fields*100/m->fast_until);
+  if (g->practice_percent == percent+1 && !g->redraw) return;
+  g->practice_percent = percent+1;
+  g->redraw = 0;
+  int w = g->win_w, h = g->win_h;
+  int scale = w>=1700 ? 4 : w>=900 ? 3 : w>=550 ? 2 : 1;
+  const int full = 222*scale, x = w/2-full/2, y = h/2;
+  for (size_t i=0; i<(size_t)w*h; ++i) g->xbuf[i] = 0x0c191a;
+  hud_text(g->xbuf,w,h,x,y-32*scale,scale,0xc0f458,255,"NIMBUS    /    CHAPTER 1");
+  hud_text(g->xbuf,w,h,x,y-13*scale,scale,0xedfaf7,255,
+           g->paused ? "PAUSED   P TO RESUME" : "PREPARING PRACTICE");
+  char amount[12];
+  snprintf(amount,sizeof amount,"%3d%%",percent);
+  hud_text(g->xbuf,w,h,x+full-24*scale,y-13*scale,scale,0xedfaf7,255,amount);
+  hud_round_rect(g->xbuf,w,h,x,y+3*scale,full,4*scale,2*scale,0x29403a,255);
+  if (percent) hud_round_rect(g->xbuf,w,h,x,y+3*scale,full*percent/100,4*scale,scale,0xc0f458,255);
+  hud_text(g->xbuf,w,h,x,y+19*scale,scale,0xa9bdbd,255,"ESC   RETURN TO LAUNCHER");
+  XPutImage(g->dpy,g->win,g->gc,g->img,0,0,0,0,(unsigned)w,(unsigned)h);
+  XFlush(g->dpy);
+}
+
 void ge_vblank(HostMachine* m) {
   HostGe* g = m->ge;
   if (!g || !g->dec) return;
@@ -652,6 +677,7 @@ void ge_vblank(HostMachine* m) {
     audio_reset_output();
     g->redraw = 1;
     while (!m->stop && (g->paused || (!g->focused && m->pause_unfocused && m->fields > m->route_end))) {
+      if (m->draw_from && m->fields<m->draw_from) practice_progress(m);
       if (g->redraw && g->rgb) present_frame(m, g->rgb, g->rw, g->rh, (int)m->fields);
       g->redraw = 0;
       struct timespec pause_delay = {0, 16000000};
@@ -699,6 +725,21 @@ void ge_vblank(HostMachine* m) {
   if (!frame) { machine_fatal(m, "GE packet allocation failed"); return; }
   const NgeStats* st = nge_dec_stats(g->dec);
   int drew = st->draws != g->last_draws;
+  // Practice runs the guest CPU, clocks, I/O, GE lists, transfers and
+  // callbacks. Only its offscreen presentation is deferred. Warm the
+  // renderer for 150 fields before yielding control. Ordinary play,
+  // benchmarks and diagnostic replays never take this path.
+  if (m->draw_from && (m->fields < m->draw_from ||
+      (g->practice_skipped == m->fields-1 && !drew))) {
+    ++g->practice_skipped;
+    g->last_draws = st->draws;
+    g->last_cmds = st->cmds;
+    nge_frame_pool_release(g->pool,frame);
+    practice_progress(m);
+    return;
+  }
+  if (m->draw_from && g->practice_skipped == m->fields-1)
+    machine_log(m,"[practice] deferred presentation for %llu fields\n",(unsigned long long)g->practice_skipped);
   // A repeated display with no new GE commands has no new GPU work.
   // Still drain every decoder packet, process input and respect PSP timing.
 #ifdef NGE_HAS_REPEAT_DISPLAY
