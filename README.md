@@ -20,6 +20,12 @@ For command-line use, run `scripts/build_all.sh "/path/to/game.iso"` once and `s
 
 Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You may set `PPSSPP` to an existing AppRun or `HXH_ELF` to an already prepared, matching NPJH-50624 ELF. The executable is fixed-address. The native game runs without PPSSPP. Rebuild with `scripts/build_all.sh ISO --force`.
 
+## Practice
+
+**Play** opens the game normally. **Practice** offers the forest path, running jump, fishing rod, pressure plate and the route beyond the barrier. Choose a lesson to start a separate session. The host runs the game from boot with recorded controller input at high speed. Take over when **YOUR TURN** appears. The fast section runs muted at 1× and switches to your chosen scale just before handoff.
+
+Practice saves and logs are separate from the regular story. Look under `work/practice/session-*`. Each launch starts fresh. The game supplies every scene and runs its own logic throughout the replay.
+
 ## Controls
 
 The optional SDL3 runtime enables hot-plugged controllers. Use the left stick to move and aim. The D-pad maps to the PSP D-pad. The four face buttons map by position. East confirms, south jumps or goes back, and the shoulder buttons act as L and R. Start and Back give Start and Select. Keyboard controls remain available. To use only the keyboard, disable Gamepad or pass `--no-gamepad`.
@@ -85,6 +91,7 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+74 min** — Lowered the stone barrier using the first pressure plate. Captured 110.71 seconds of 44.1 kHz stereo from the game through the ALSA file device.
 - **T+79 min** — Checked all 1,040,384 samples from a shorter capture at half volume against the full-volume output. Verified manual pause and loss of focus resume on the same field.
 - **T+84 min** — Recorded and replayed the rod crossing. All 86 controller events and seven sampled PNGs matched the original run.
+- **T+91 min** — Verified the Practice button, separate save and live keyboard control. At the rod checkpoint, equipped, locked onto the branch and swung using live input.
 
 ## License and credits
 

@@ -21,6 +21,8 @@ SETTINGS = WORK / "launcher-settings.json"
 SAVE = WORK / "memstick/memstick/SAVEDATA"
 sys.path.insert(0, str(ROOT / "scripts"))
 from check_disc import check, check_elf, prepare, ERRORS
+sys.path.insert(0, str(ROOT / "tools"))
+from routes import LESSONS, SWITCH, until
 
 SCALES = (1, 2, 3, 4, 6, 8)
 WINDOWS = ("480x272", "960x544", "1280x720", "1440x816", "1920x1080", "2560x1440")
@@ -173,7 +175,10 @@ class Launcher(Gtk.Window):
         add(row, label("Wonder Adventure", "subtitle"), True)
         add(row, label("NPJH-50624   /   JP", "badge"))
         self.status = add(left, short(label("Choose your disc", "dim"), 48))
-        self.play = add(left, button("▶   Play", self.on_play, "play"))
+        actions = add(left, box(10))
+        self.play = add(actions, button("▶   Play", self.on_play, "play"), True)
+        self.practice = add(actions, button("Practice…", self.on_practice))
+        self.practice.set_tooltip_text("Practice a Chapter 1 lesson with a separate save")
         self.play.set_can_default(True)
         self.play.grab_default()
 
@@ -398,6 +403,7 @@ class Launcher(Gtk.Window):
         if enabled:
             style(self.status, "ok")
         self.play.set_sensitive(enabled)
+        self.practice.set_sensitive(enabled)
         self.choose.set_sensitive(not self.job)
         self.build.set_sensitive(bool(self.disc and not self.job))
         self.build.set_label("Rebuild" if ready else "Build")
@@ -451,7 +457,33 @@ class Launcher(Gtk.Window):
             GLib.idle_add(done, rc)
         threading.Thread(target=worker, daemon=True).start()
 
-    def on_play(self, *_):
+    def on_practice(self, *_):
+        dlg = Gtk.Dialog(title="Chapter 1 practice", transient_for=self, modal=True)
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Start practice", Gtk.ResponseType.OK)
+        area = dlg.get_content_area()
+        area.set_border_width(20)
+        area.set_spacing(15)
+        add(area, label("Choose a lesson", "title"))
+        combo = add(area, Gtk.ComboBoxText())
+        for name, _, _ in LESSONS:
+            combo.append_text(name)
+        hint = add(area, label("", "ok"))
+        hint.set_line_wrap(True)
+        hint.set_max_width_chars(46)
+        combo.connect("changed", lambda c: hint.set_text(LESSONS[c.get_active()][2]))
+        combo.set_active(0)
+        add(area, Gtk.Separator())
+        add(area, label("The game will replay the opening at high speed.\n"
+                        "Take control when YOUR TURN appears.\n"
+                        "Each practice run uses its own save in work/practice.", "dim"))
+        dlg.show_all()
+        accepted = dlg.run() == Gtk.ResponseType.OK
+        index = combo.get_active()
+        dlg.destroy()
+        if accepted:
+            self.on_play(lesson=LESSONS[index])
+
+    def on_play(self, *_args, lesson=None):
         if self.job or not self.disc or not self.play.get_sensitive():
             return
         s = self.settings
@@ -460,6 +492,19 @@ class Launcher(Gtk.Window):
         save_settings(s)
         args = [ROOT / "scripts/run.sh", self.disc, "--scale", str(s["scale"]),
                 "--window", s["window"], "--nickname", s["nickname"], "--volume", str(s["volume"])]
+        if lesson:
+            _, field, _ = lesson
+            parent = WORK / "practice"
+            try:
+                parent.mkdir(exist_ok=True)
+                folder = Path(tempfile.mkdtemp(dir=parent, prefix="session-"))
+            except OSError as e:
+                self.error("Could not create an isolated practice save", e)
+                return
+            args[args.index("--scale")+1] = "1"
+            args.extend(["--memstick", folder, "--log", folder / "run.log",
+                         "--route", until(SWITCH, field), "--fast-until", str(field),
+                         "--scale-at", f"{field-30}:{s['scale']}"])
         if s["fullscreen"]:
             args.append("--fullscreen")
         if not s["hud"]:
@@ -476,7 +521,7 @@ class Launcher(Gtk.Window):
         except OSError as e:
             self.error("Could not launch the game", e)
             return
-        self.job = "Game running"
+        self.job = f"Practicing {lesson[0]}" if lesson else "Game running"
         self.refresh()
         self.iconify()
         GLib.timeout_add(300, self.poll_proc)

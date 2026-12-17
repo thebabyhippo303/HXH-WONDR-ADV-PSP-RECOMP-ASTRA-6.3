@@ -47,3 +47,25 @@ SWITCH = ROPE + [
     "12670-12684:CIRCLE", "12800-12815:CIRCLE", "12910-12921:CIRCLE",
     "13040-13054:CIRCLE", "13160-13174:CIRCLE",
 ]
+
+
+# Take over between game actions. No save state or game executable is included.
+LESSONS = [
+    ("Forest path", 6900, "Move with I J K L and jump with Space."),
+    ("Running jump", 8150, "Turn right, then hold E and jump as you approach the edge."),
+    ("Fishing rod", 9570, "Equip with Down, press S and aim up and right. Cast with S when the ring turns pink."),
+    ("Pressure plate", 12090, "Stand on the floor switch to lower the barrier."),
+    ("Beyond the barrier", 12840, "Cross the ravine and climb up the other side."),
+]
+
+
+def until(route, stop):
+    events = []
+    for event in route:
+        interval, buttons = event.split(":")
+        start, end = map(int, interval.split("-"))
+        if start < stop:
+            events.append(f"{start}-{min(stop-1, end)}:{buttons}")
+    # Reserve the final field even if the last action ended early.
+    events.append(f"{stop-1}:0x0")
+    return ";".join(events)

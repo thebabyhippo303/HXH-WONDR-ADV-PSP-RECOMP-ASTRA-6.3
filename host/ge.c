@@ -441,6 +441,11 @@ void present_frame(HostMachine* m, const uint8_t* rgba, int w, int h, int field)
   int paused = g->paused || (!g->focused && m->pause_unfocused && m->fields > m->route_end);
   const char* message = paused ? (g->paused ? "PAUSED   P TO RESUME" : "PAUSED") :
                         (g_now_ms() < g->notice_until ? g->notice : NULL);
+  char progress[56];
+  if (!paused && m->fields < m->fast_until && m->route_n) {
+    snprintf(progress, sizeof progress, "REPLAY   %u%%", (unsigned)(100.0 * m->fields / m->fast_until));
+    message = progress;
+  }
   if (message) {
     int scale = dw >= 600 ? 2 : 1;
     int width = ((int)strlen(message)*6+20)*scale;
@@ -629,6 +634,12 @@ void ge_vblank(HostMachine* m) {
       g->pad_connected = !!name;
     }
   }
+  if (m->fields == m->fast_until && m->route_n && m->fields == m->route_end+1) {
+    snprintf(g->notice, sizeof g->notice, "YOUR TURN");
+    g->notice_until = g_now_ms() + 1100;
+    g->redraw = 1;
+    machine_log(m, "[host] live control at field %llu\n", (unsigned long long)m->fields);
+  }
   input_sample(m);
   for (int i = 0; i < m->scale_count; ++i)
     if (m->scales[i].field == m->fields) present_set_scale(m, m->scales[i].scale);
@@ -672,7 +683,7 @@ void ge_vblank(HostMachine* m) {
   g->last_cmds = st->cmds;
   record_rate(m, g, drew);
   if (!g->valid_picture) return;
-  if (g->redraw) {
+  if (g->redraw && (m->fields >= m->fast_until || !m->route_n || (g->pictures % 8) == 0)) {
     present_frame(m, g->rgb, g->rw, g->rh, (int)m->fields);
     g->redraw = 0;
   }
