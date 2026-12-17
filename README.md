@@ -16,7 +16,7 @@ scripts/launcher.sh "/path/to/Wonder Adventure.zip"
 
 Choose your disc with **Browse**, click **Build** once, then **Play**. The cover is read directly from the local disc. You can adjust the nickname, sound, window, fullscreen, internal resolution and HUD before launching. Your selections persist under `work/`. **Controls** shows the keyboard layout.
 
-For command-line use, run `scripts/build_all.sh "/path/to/game.iso"` once and `scripts/run.sh "/path/to/game.iso"` to play. You can pass a ZIP containing the original ISO to either command. The importer reads one ISO member, checks its full SHA-256 and stages it as `work/disc.iso`. It leaves existing discs alone. `scripts/check_disc.py` checks the volume size, UMD ID, encrypted EBOOT digest and file extents. The runner verifies the prepared ELF on every launch. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to the built public v0.1.0 tree and `HASHI_LIB` to a built checkout.
+For command-line use, run `scripts/build_all.sh "/path/to/game.iso"` once and `scripts/run.sh "/path/to/game.iso"` to play. You can pass a ZIP containing the original ISO to either command. The importer reads one ISO member, checks its full SHA-256 and stages it as `work/disc.iso`. It leaves existing discs alone. `scripts/check_disc.py` checks the volume size, UMD ID, encrypted EBOOT digest and file extents. The runner verifies the prepared ELF on every launch. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to a built public [astra-6.3](https://github.com/thebabyhippo303/eye-of-providence/tree/astra-6.3) tree and `HASHI_LIB` to a built checkout.
 
 Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You may set `PPSSPP` to an existing AppRun or `HXH_ELF` to an already prepared, matching NPJH-50624 ELF. The executable is fixed-address. The native game runs without PPSSPP. Rebuild with `scripts/build_all.sh ISO --force`.
 
@@ -46,7 +46,9 @@ Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script cr
 
 The compact F1 display shows the number of display fields with **new GE draws** per second, the field rate, average interval between drawing fields and the actual renderer readback size. Identical images drawn again by the game still count as draws. An unchanged display with no new GE commands reuses the last picture. The host still polls input and runs the game on those fields.
 
-On a Core Ultra 7 155H laptop with Intel Arc graphics, the 2× forest route produced 1,050 drawing fields over 2,100 display fields in 35.00 seconds (30.00 draw FPS, 60.00 Hz). The seven five-second samples measured p95 draw intervals of 35.31–36.31 ms. This was a paced 1280×720 X11 window on Xvfb with a null ALSA device. It excludes boot, shader warmup and physical display scanout. Separate image tests confirmed 3840×2176 output at 8×. That resolution is demanding.
+On a Core Ultra 7 155H laptop with Intel Arc graphics, the 2× forest route produced 1,050 drawing fields over 2,100 display fields in 35.00 seconds (30.00 draw FPS, 60.00 Hz). The seven five-second samples measured p95 draw intervals of 35.31–36.31 ms. This was a paced 1280×720 X11 window on Xvfb with a null ALSA device. It excludes boot, shader warmup and physical display scanout. Separate image tests confirmed 3840×2176 output at 8×. With the tagged renderer, the same paced X11 route at 8× internal resolution averaged **29.32 draw FPS** (1,050 drawing fields in 35.815 seconds). The slowest five-second gameplay segment averaged 27.26. The window stayed at 1280×720.
+
+The [EOP astra-6.3 changes](https://github.com/thebabyhippo303/eye-of-providence/compare/v0.1.0...astra-6.3) reuse the PSP readback buffer and copy to the caller in one pass. With the HXH host at 718c03b, two alternating **uncapped, offscreen 8×** runs measured 23.62 and 24.22 draw FPS on v0.1.0 and 35.68 and 35.49 on the new readback path. This measures throughput on this machine. The game still targets 30 draw FPS. New installs fetch the tagged renderer. An explicitly selected existing v0.1.0 tree still works with the host fallback.
 
 Use `python3 tests/benchmark.py /path/to/game.iso --scale 2` to repeat the timed window. `--force-refresh` submits every field for comparison. The command uses a private test save and starts the timer only after the tutorial has loaded.
 
@@ -65,6 +67,8 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+40 min** — Built and launched through the GTK interface. Verified the keyboard and changing between fullscreen and windowed mode on a separate X11 display. F2 stepped through all six internal resolutions on the title screen.
 - **T+46 min** — Confirmed 8× forest capture dimensions. The optimized route avoided 4,582 repeated submissions in 9,100 fields. The 14 matching forest checkpoints from the earlier route were byte-identical.
 - **T+47 min** — Completed a paced windowed measurement from fields 7,001 through 9,100.
+- **T+57 min** — Published tagged PSP improvements to Eye of Providence. All 63 EOP tests passed with GPU testing enabled. The comparison retained all 27 sampled 1× pictures and all seven resolution-switch captures, including 8×.
+- **T+59 min** — Verified the tagged build and timed the 8× route in an X11 window.
 
 ## License and credits
 

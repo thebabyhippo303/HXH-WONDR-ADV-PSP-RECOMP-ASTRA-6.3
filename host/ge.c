@@ -211,6 +211,7 @@ static void present_set_scale(HostMachine* m, int scale) {
     if (!g->eop) { machine_fatal(m, "Cannot reopen renderer: %s", eop_last_error()); return; }
   }
   g->scale = m->scale = scale;
+  nge_dec_invalidate_mem(g->dec);
   g->valid_picture = 0;
   g->stats_ns = 0;
   g->draw_times = 0;
@@ -428,6 +429,11 @@ void ge_init(HostMachine* m) {
   g->mem.peek = nge_peek_cb;
   NgeOptions opt; memset(&opt, 0, sizeof opt);
   opt.console = 0; opt.view = 0;
+  opt.patch_passthrough = 1;
+#ifdef NGE_HAS_REPEAT_DISPLAY
+  opt.repeat_display = !m->force_refresh;
+  machine_log(m, "[ge] using EOP repeat-display detection (%s)\n", opt.repeat_display ? "on" : "off");
+#endif
   opt.max_cmds_per_run = 1u << 20;
   opt.max_blob_bytes = 96u << 20;
   g->dec = nge_dec_create(&g->mem, &opt);
@@ -505,23 +511,40 @@ static void record_rate(HostMachine* m, HostGe* g, int drew) {
 
 static void read_picture(HostMachine* m, HostGe* g) {
   unsigned w = 0, h = 0;
-  if (!eop_wait(g->eop, 2000)) {
-    g->timed_out++;
-    machine_fatal(m, "Renderer wait failed: %s", eop_last_error());
-    return;
-  }
-  if (!eop_read_rgba8(g->eop, NULL, 0, &w, &h) || !w || !h) return;
-  if (!g->rgb || g->rw != (int)w || g->rh != (int)h) {
-    free(g->rgb);
-    g->rgb = malloc((size_t)w * h * 4);
-    g->rw = (int)w;
-    g->rh = (int)h;
-    if (!g->rgb) { machine_fatal(m, "Out of memory for renderer readback"); return; }
-    machine_log(m, "[ge] actual readback %ux%u at field %llu\n", w, h, (unsigned long long)m->fields);
-  }
-  if (!eop_read_rgba8(g->eop, g->rgb, (size_t)w*h*4, &w, &h)) {
-    machine_fatal(m, "Readback failed: %s", eop_last_error());
-    return;
+  // eop_read_rgba8 already waits for the submitted commands. A known-size
+  // buffer lets the common path use one public call and one GPU drain.
+  if (g->valid_picture &&
+      eop_read_rgba8(g->eop, g->rgb, (size_t)g->rw*g->rh*4, &w, &h)) {
+    if ((int)w != g->rw || (int)h != g->rh) {
+      g->rw = (int)w;
+      g->rh = (int)h;
+      machine_log(m, "[ge] readback resized to %ux%u\n", w, h);
+    }
+  } else {
+    if (!w || !h) {
+      if (!eop_read_rgba8(g->eop, NULL, 0, &w, &h)) {
+        if (!g->fb_valid && !g->valid_picture) return;
+        g->timed_out++;
+        machine_fatal(m, "No frame to read: %s", eop_last_error());
+        return;
+      }
+    }
+    if (!w || !h || w > 480*MAX_SCALE || h > 272*MAX_SCALE) {
+      machine_fatal(m, "Unexpected renderer output %ux%u", w, h);
+      return;
+    }
+    if (!g->rgb || g->rw != (int)w || g->rh != (int)h) {
+      free(g->rgb);
+      g->rgb = malloc((size_t)w*h*4);
+      g->rw = (int)w;
+      g->rh = (int)h;
+      if (!g->rgb) { machine_fatal(m, "Out of memory for renderer readback"); return; }
+      machine_log(m, "[ge] actual readback %ux%u at field %llu\n", w, h, (unsigned long long)m->fields);
+    }
+    if (!eop_read_rgba8(g->eop, g->rgb, (size_t)w*h*4, &w, &h)) {
+      machine_fatal(m, "Readback failed: %s", eop_last_error());
+      return;
+    }
   }
   g->pictures++;
   g->valid_picture = g->redraw = 1;
@@ -553,7 +576,13 @@ void ge_vblank(HostMachine* m) {
   int drew = st->draws != g->last_draws;
   // A repeated display with no new GE commands has no new GPU work.
   // Still drain every decoder packet, process input and respect PSP timing.
-  if (g->valid_picture && !m->force_refresh && !flipped && st->cmds == g->last_cmds) {
+#ifdef NGE_HAS_REPEAT_DISPLAY
+  int repeat = (((const NimbusGeFrameHeader*)frame)->flags & NGE_FRAME_REPEAT) != 0;
+#else
+  // Compatibility with Eye of Providence v0.1.0.
+  int repeat = st->cmds == g->last_cmds;
+#endif
+  if (g->valid_picture && !m->force_refresh && !flipped && repeat) {
     g->display_repeats++;
   } else if (eop_submit(g->eop, frame, bytes)) {
     g->submitted++;

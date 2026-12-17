@@ -66,14 +66,9 @@ fi
 realpath "$LIFTER" > "$TOOLS/lifter.path"
 echo "== lifter: $LIFTER"
 
-# 3. Eye of Providence v0.1 (renderer, official tooling, not bundled)
-EOP="${EOP_DIR:-}"
-if [ -z "$EOP" ]; then
-  for cand in "$TOOLS/eye-of-providence" "$HOME/eye-of-providence-public" "$HOME/eye-of-providence" "$HOME/eye-of-providence-release"; do
-    if [ -d "$cand" ]; then EOP="$cand"; break; fi
-  done
-fi
-if [ -z "$EOP" ]; then EOP="$TOOLS/eye-of-providence"; "$ROOT/scripts/build_eop.sh"; fi
+# 3. Use the tagged PSP renderer unless the caller supplied a build.
+EOP="${EOP_DIR:-$TOOLS/eye-of-providence}"
+if [ ! -d "$EOP" ]; then EOP_DIR="$EOP" "$ROOT/scripts/build_eop.sh"; fi
 if [ -f "$EOP/include/providence/eop.h" ] && [ -f "$EOP/runtime/nimbus-psp-hle/src/ge/ge_decoder.c" ]; then
   echo "== eye of providence: $EOP (public repo checkout)"
   if [ ! -f "$EOP/build/renderer/base/native/sagas/libsagas_live_graphics.so" ] && [ ! -f "$EOP/install/lib/libsagas_live_graphics.so" ]; then
@@ -83,6 +78,9 @@ elif [ -f "$EOP/linux/lib/libsagas_live_graphics.so" ] && [ -f "$EOP/source/runt
   echo "== eye of providence: $EOP (release tree layout)"
 else
   echo "Eye of Providence tree at $EOP has an unknown layout" >&2; exit 1
+fi
+if ! grep -qs NGE_HAS_REPEAT_DISPLAY "$EOP/runtime/nimbus-psp-hle/include/nimbus_ge_decoder.h"; then
+  echo 'Using a compatibility renderer. For PSP readback improvements use EOP tag astra-6.3.'
 fi
 realpath "$EOP" > "$TOOLS/eop.path"
 echo "setup ok"

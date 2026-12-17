@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Clone and build Eye of Providence v0.1 from the public repository.
+# Clone and build Eye of Providence astra-6.3 from the public repository.
 #   output library: <repo>/build/renderer/base/native/sagas/libsagas_live_graphics.so
 #   repo default:   $TOOLS/eye-of-providence (or EOP_DIR if already a checkout)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TOOLS="${TOOLS_DIR:-$ROOT/tools}"
-JOBS="${JOBS:-$(nproc)}"
+JOBS="${JOBS:-4}"
 EOP="${EOP_DIR:-$TOOLS/eye-of-providence}"
 if [ ! -d "$EOP/runtime/nimbus-psp-hle/src/ge" ]; then
   if [ ! -d "$EOP/.git" ]; then
-    echo "== cloning Eye of Providence (v0.1.0) from GitHub"
+    echo "== cloning Eye of Providence (astra-6.3) from GitHub"
     mkdir -p "$(dirname "$EOP")"
-    git clone --depth 1 --branch v0.1.0 https://github.com/thebabyhippo303/eye-of-providence.git "$EOP"
+    git clone --depth 1 --branch astra-6.3 https://github.com/thebabyhippo303/eye-of-providence.git "$EOP"
+    [ "$(git -C "$EOP" rev-parse HEAD)" = 482877e519db93cb70d52dd1969852e4a97da955 ] || {
+      echo "Unexpected Eye of Providence tag target" >&2
+      exit 1
+    }
   fi
 fi
 [ -f "$EOP/runtime/nimbus-psp-hle/src/ge/ge_decoder.c" ] || { echo "Eye of Providence checkout incomplete at $EOP" >&2; exit 1; }

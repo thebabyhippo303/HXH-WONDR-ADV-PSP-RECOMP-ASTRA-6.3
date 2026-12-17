@@ -16,10 +16,10 @@ if [ -d "$TOOLS/ffmpeg-dev/usr/include/x86_64-linux-gnu" ]; then
   export LIBRARY_PATH="$TOOLS/ffmpeg-dev/ld${LIBRARY_PATH:+:$LIBRARY_PATH}"
 fi
 
-# Locate Eye of Providence: public repo checkout (v0.1.0, API v3) or the release tree layout.
+# Locate Eye of Providence: public repo checkout (astra-6.3, API v3) or the release tree layout.
 EOP="${EOP_DIR:-}"
 if [ -z "$EOP" ]; then
-  for cand in "$TOOLS/eye-of-providence" "$HOME/eye-of-providence-public" "$HOME/eye-of-providence" "$HOME/eye-of-providence-release" "$(cat "$TOOLS/eop.path" 2>/dev/null || true)"; do
+  for cand in "$(cat "$TOOLS/eop.path" 2>/dev/null || true)" "$TOOLS/eye-of-providence" "$HOME/eye-of-providence-public" "$HOME/eye-of-providence" "$HOME/eye-of-providence-release"; do
     [ -n "$cand" ] && [ -d "$cand" ] && { EOP="$cand"; break; }
   done
 fi
