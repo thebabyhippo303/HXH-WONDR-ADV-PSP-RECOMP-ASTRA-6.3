@@ -9,6 +9,7 @@
 #include <time.h>
 #include <math.h>
 #include <png.h>
+#include <providence/frame_queue.h>
 #include <X11/Xlib.h>
 #include <X11/XKBlib.h>
 #include <X11/Xutil.h>
@@ -24,7 +25,13 @@
 #define MAX_SCALE 8
 static const int kScaleSteps[] = { 1, 2, 3, 4, 6, 8 };
 
+static uint64_t ge_now_ns(void);
+
 typedef struct HostGe {
+  EopFrameQueue queue;
+  size_t rgb_capacity;
+  uint64_t submit_ns, read_ns, stall_ns, blit_ns;
+  uint64_t cost_submit, cost_read, cost_wait, cost_blit;
   NgeDecoder* dec;
   NgeFramePool* pool;
   EopContext* eop;
@@ -45,6 +52,8 @@ typedef struct HostGe {
   GC gc;
   XImage* img;
   uint32_t* xbuf;
+  int* source_column;
+  int map_in, map_out;
   int has_win, focused, pad_connected, paused;
   uint8_t held[256];
   char notice[48];
@@ -65,6 +74,53 @@ typedef struct HostGe {
   double field_hz, draw_fps, draw_ms;
   int scale;
 } HostGe;
+
+static void collect_frame(HostMachine* m, int wait) {
+  HostGe* g = m->ge;
+  EopFrameQueue* q = &g->queue;
+  if (!q->outstanding) return;
+  uint64_t start = ge_now_ns();
+  const EopFrameResult* job = eop_queue_receive(q,wait);
+  if (!job) return;
+  g->stall_ns += ge_now_ns()-start;
+  nge_frame_pool_release(g->pool,job->packet);
+  if (!job->accepted) {
+    ++g->refused;
+    if (g->refused<=5) machine_log(m,"[ge] submission rejected: %s\n",job->error);
+    return;
+  }
+  ++g->submitted;
+  g->submit_ns += job->submit_ns;
+  g->read_ns += job->read_ns;
+  if (job->error[0]) {
+    ++g->timed_out;
+    machine_fatal(m,"%s",job->error);
+    return;
+  }
+  if (!job->valid) return;
+  if (!eop_queue_swap_pixels(q,&g->rgb,&g->rgb_capacity)) {
+    machine_fatal(m,"Could not exchange rendered picture");
+    return;
+  }
+  if (g->rw!=(int)job->width || g->rh!=(int)job->height) {
+    g->rw = (int)job->width;
+    g->rh = (int)job->height;
+    machine_log(m,"[ge] actual readback %dx%d at field %llu\n",g->rw,g->rh,(unsigned long long)job->field);
+  }
+  ++g->pictures;
+  g->valid_picture = g->redraw = 1;
+}
+
+static void start_frame(HostMachine* m, void* frame, size_t size) {
+  HostGe* g = m->ge;
+  if (!eop_queue_send(&g->queue,g->eop,frame,size,m->fields,g->fb_valid)) {
+    nge_frame_pool_release(g->pool,frame);
+    machine_fatal(m,"Frame queue submission failed");
+    return;
+  }
+  if (!g->queue.enabled) collect_frame(m,1);
+}
+
 
 /* ---- decoder memory callbacks (28-bit GE addresses) ---- */
 static int ge_range_ok(uint32_t off, uint32_t n) {
@@ -213,6 +269,7 @@ static void present_set_scale(HostMachine* m, int scale) {
   HostGe* g = m->ge;
   if (scale == g->scale) return;
   int previous = g->scale;
+  collect_frame(m,1);
   eop_close(g->eop);
   g->eop = eop_open("psp", (unsigned)scale);
   if (!g->eop) {
@@ -424,6 +481,14 @@ void present_frame(HostMachine* m, const uint8_t* rgba, int w, int h, int field)
   if (ow > dw) ow = dw;
   if (oh > dh) oh = dh;
   int ox = (dw - ow) / 2, oy = (dh - oh) / 2;
+  if (g->map_in != w || g->map_out != ow) {
+    int* columns = realloc(g->source_column,(size_t)ow*sizeof *columns);
+    if (!columns) { machine_fatal(m,"Cannot allocate display lookup"); return; }
+    g->source_column = columns;
+    g->map_in = w;
+    g->map_out = ow;
+    for (int x=0;x<ow;++x) columns[x] = (int)((int64_t)x*w/ow);
+  }
   if (ow != dw || oh != dh) {
     for (int y = 0; y < dh; y++) memset(g->xbuf + (size_t)y * dw, 0, (size_t)dw * 4);
   }
@@ -432,7 +497,7 @@ void present_frame(HostMachine* m, const uint8_t* rgba, int w, int h, int field)
     const uint8_t* srow = rgba + (size_t)srcy * w * 4;
     uint32_t* drow = g->xbuf + (size_t)(y + oy) * dw + ox;
     for (int x = 0; x < ow; x++) {
-      int srcx = (int)((long long)x * w / ow);
+      int srcx = g->source_column[x];
       const uint8_t* p = srow + (size_t)srcx * 4;
       drow[x] = ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | (uint32_t)p[2];
     }
@@ -500,6 +565,9 @@ void ge_init(HostMachine* m) {
   g->eop = eop_open("psp", (unsigned)g->scale);
   if (!g->eop) { machine_fatal(m, "eop_open failed: %s", eop_last_error()); return; }
   else machine_log(m, "[eop] opened psp renderer scale %d api %u\n", g->scale, eop_api_version());
+  if (!eop_queue_init(&g->queue,!m->sync_video) && !m->sync_video)
+    machine_log(m, "[ge] no worker available, using synchronous presentation\n");
+  machine_log(m, "[ge] presentation=%s\n", g->queue.enabled ? "queued" : "synchronous");
   present_init(m);
 }
 
@@ -552,53 +620,22 @@ static void record_rate(HostMachine* m, HostGe* g, int drew) {
                   sec, (unsigned long long)frames, frames/sec, (m->fields-g->stats_fields)/sec,
                   p95, (unsigned long long)(g->pictures-g->stats_readbacks));
     }
+    if (g->stats_ns && g->pictures > g->stats_readbacks) {
+      double unit = 1e-6/(g->pictures-g->stats_readbacks);
+      machine_log(m, "[cost] mean_ms submit=%.3f read=%.3f queue_wait=%.3f blit=%.3f\n",
+          (g->submit_ns-g->cost_submit)*unit,(g->read_ns-g->cost_read)*unit,
+          (g->stall_ns-g->cost_wait)*unit,(g->blit_ns-g->cost_blit)*unit);
+    }
+    g->cost_submit = g->submit_ns;
+    g->cost_read = g->read_ns;
+    g->cost_wait = g->stall_ns;
+    g->cost_blit = g->blit_ns;
     g->draw_times = 0;
     g->stats_ns = now;
     g->stats_fields = m->fields;
     g->stats_draws = g->draw_fields;
     g->stats_readbacks = g->pictures;
   }
-}
-
-static void read_picture(HostMachine* m, HostGe* g) {
-  unsigned w = 0, h = 0;
-  // eop_read_rgba8 already waits for the submitted commands. A known-size
-  // buffer lets the common path use one public call and one GPU drain.
-  if (g->valid_picture &&
-      eop_read_rgba8(g->eop, g->rgb, (size_t)g->rw*g->rh*4, &w, &h)) {
-    if ((int)w != g->rw || (int)h != g->rh) {
-      g->rw = (int)w;
-      g->rh = (int)h;
-      machine_log(m, "[ge] readback resized to %ux%u\n", w, h);
-    }
-  } else {
-    if (!w || !h) {
-      if (!eop_read_rgba8(g->eop, NULL, 0, &w, &h)) {
-        if (!g->fb_valid && !g->valid_picture) return;
-        g->timed_out++;
-        machine_fatal(m, "No frame to read: %s", eop_last_error());
-        return;
-      }
-    }
-    if (!w || !h || w > 480*MAX_SCALE || h > 272*MAX_SCALE) {
-      machine_fatal(m, "Unexpected renderer output %ux%u", w, h);
-      return;
-    }
-    if (!g->rgb || g->rw != (int)w || g->rh != (int)h) {
-      free(g->rgb);
-      g->rgb = malloc((size_t)w*h*4);
-      g->rw = (int)w;
-      g->rh = (int)h;
-      if (!g->rgb) { machine_fatal(m, "Out of memory for renderer readback"); return; }
-      machine_log(m, "[ge] actual readback %ux%u at field %llu\n", w, h, (unsigned long long)m->fields);
-    }
-    if (!eop_read_rgba8(g->eop, g->rgb, (size_t)w*h*4, &w, &h)) {
-      machine_fatal(m, "Readback failed: %s", eop_last_error());
-      return;
-    }
-  }
-  g->pictures++;
-  g->valid_picture = g->redraw = 1;
 }
 
 void ge_vblank(HostMachine* m) {
@@ -610,6 +647,7 @@ void ge_vblank(HostMachine* m) {
     g->redraw = 1;
   }
   if (g->has_win && (g->paused || (!g->focused && m->pause_unfocused && m->fields > m->route_end))) {
+    collect_frame(m,1);
     machine_log(m, "[host] paused field=%llu\n", (unsigned long long)m->fields);
     audio_reset_output();
     g->redraw = 1;
@@ -669,22 +707,30 @@ void ge_vblank(HostMachine* m) {
   // Compatibility with Eye of Providence v0.1.0.
   int repeat = st->cmds == g->last_cmds;
 #endif
-  if (g->valid_picture && !m->force_refresh && !flipped && repeat) {
+  int has_source = g->valid_picture || (g->queue.outstanding && g->queue.job.visible);
+  if (has_source && !m->force_refresh && !flipped && repeat) {
     g->display_repeats++;
-  } else if (eop_submit(g->eop, frame, bytes)) {
-    g->submitted++;
-    read_picture(m, g);
+    nge_frame_pool_release(g->pool,frame);
+    collect_frame(m,0);
   } else {
-    g->refused++;
-    if (g->refused <= 5) machine_log(m, "[ge] submission rejected: %s\n", eop_last_error());
+    collect_frame(m,1);
+    if (m->stop) { nge_frame_pool_release(g->pool,frame); return; }
+    start_frame(m,frame,bytes);
   }
-  nge_frame_pool_release(g->pool, frame);
+  // A screenshot or stats boundary must include the requested field.
+  int exact = (m->max_frames && (uint64_t)m->max_frames == m->fields) ||
+      (m->stats_from && (m->stats_from == m->fields ||
+        (g->stats_ns && m->fields - g->stats_fields >= 300)));
+  for (int k=0; k<m->shot_n; ++k) exact |= m->shot_frames[k] == m->fields;
+  if (exact) collect_frame(m,1);
   g->last_draws = st->draws;
   g->last_cmds = st->cmds;
   record_rate(m, g, drew);
   if (!g->valid_picture) return;
   if (g->redraw && (m->fields >= m->fast_until || !m->route_n || (g->pictures % 8) == 0)) {
+    uint64_t start = ge_now_ns();
     present_frame(m, g->rgb, g->rw, g->rh, (int)m->fields);
+    g->blit_ns += ge_now_ns()-start;
     g->redraw = 0;
   }
   if (m->shot_dir) {
@@ -804,6 +850,7 @@ int ge_list_sync(HostMachine* m, uint32_t id, uint32_t type) {
 
 void ge_stats(HostMachine* m, uint64_t* pictures, uint64_t* submitted, uint64_t* refused) {
   HostGe* g = m->ge;
+  if (g) collect_frame(m,1);
   *pictures = g ? g->pictures : 0; *submitted = g ? g->submitted : 0; *refused = g ? g->refused : 0;
   if (g && g->dec) {
     const NgeStats* st = nge_dec_stats(g->dec);
@@ -819,12 +866,15 @@ void ge_stats(HostMachine* m, uint64_t* pictures, uint64_t* submitted, uint64_t*
 void ge_shutdown(HostMachine* m) {
   HostGe* g = m->ge;
   if (!g) return;
+  collect_frame(m,1);
+  eop_queue_destroy(&g->queue);
   present_close(m);
   if (g->eop) eop_close(g->eop);
   if (g->dec) nge_dec_destroy(g->dec);
   if (g->pool) nge_frame_pool_destroy(g->pool);
   free(g->rgb);
   free(g->xbuf);
+  free(g->source_column);
   free(g);
   m->ge = NULL;
 }

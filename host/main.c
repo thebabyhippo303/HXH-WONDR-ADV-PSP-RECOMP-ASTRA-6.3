@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
          "    --record-input NEWFILE  --fast-until FIELD  --frames LIMIT\n"
          "  Diagnostics\n"
          "    --headless [--pace]  --stats-from FIELD  --shots A,B --shot-dir DIR\n"
-         "    --scale-at FIELD:SCALE  --force-refresh  --trace  --verbose  --timeout SECONDS");
+         "    --scale-at FIELD:SCALE  --force-refresh  --sync-video  --trace  --verbose  --timeout SECONDS");
     return 0;
   }
   machine_init(m);
@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--fast-until") && i+1 < argc) m->fast_until = strtoull(argv[++i], NULL, 10);
     else if (!strcmp(argv[i], "--stats-from") && i+1 < argc) m->stats_from = strtoull(argv[++i], NULL, 10);
     else if (!strcmp(argv[i], "--pace")) m->pace_headless = 1;
+    else if (!strcmp(argv[i], "--sync-video")) m->sync_video = 1;
     else if (!strcmp(argv[i], "--force-refresh")) m->force_refresh = 1;
     else if (!strcmp(argv[i], "--scale-at") && i+1 < argc) {
       unsigned long long field;

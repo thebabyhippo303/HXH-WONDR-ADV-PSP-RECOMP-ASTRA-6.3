@@ -16,7 +16,7 @@ scripts/launcher.sh "/path/to/Wonder Adventure.zip"
 
 Choose your disc with **Browse**, click **Build** once, then **Play**. The cover is read directly from the local disc. You can adjust the nickname, sound, window, fullscreen, internal resolution and HUD before launching. Your selections persist under `work/`. **Controls** shows the keyboard layout.
 
-For command-line use, run `scripts/build_all.sh "/path/to/game.iso"` once and `scripts/run.sh "/path/to/game.iso"` to play. You can pass a ZIP containing the original ISO to either command. The importer reads one ISO member, checks its full SHA-256 and stages it as `work/disc.iso`. It leaves existing discs alone. `scripts/check_disc.py` checks the volume size, UMD ID, encrypted EBOOT digest and file extents. The runner verifies the prepared ELF on every launch. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to a built public [astra-6.3](https://github.com/thebabyhippo303/eye-of-providence/tree/astra-6.3) tree and `HASHI_LIB` to a built checkout.
+For command-line use, run `scripts/build_all.sh "/path/to/game.iso"` once and `scripts/run.sh "/path/to/game.iso"` to play. You can pass a ZIP containing the original ISO to either command. The importer reads one ISO member, checks its full SHA-256 and stages it as `work/disc.iso`. It leaves existing discs alone. `scripts/check_disc.py` checks the volume size, UMD ID, encrypted EBOOT digest and file extents. The runner verifies the prepared ELF on every launch. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to a built public [astra-6.3.1](https://github.com/thebabyhippo303/eye-of-providence/tree/astra-6.3.1) tree and `HASHI_LIB` to a built checkout.
 
 The public Kit 07 commit appended a UNI reference to its README after its checksums were sealed. When fetching that revision, setup retains the full page as `README.github.md` and stages the original README that the checksum manifest expects. All 215 entries must pass the upstream SHA-256 checks. Existing checkouts are left unchanged.
 
@@ -74,9 +74,21 @@ The compact F1 display shows the number of display fields with **new GE draws** 
 
 On a Core Ultra 7 155H laptop with Intel Arc graphics, the 2× forest route produced 1,050 drawing fields over 2,100 display fields in 35.00 seconds (30.00 draw FPS, 60.00 Hz). The seven five-second samples measured p95 draw intervals of 35.31–36.31 ms. This was a paced 1280×720 X11 window on Xvfb with a null ALSA device. It excludes boot, shader warmup and physical display scanout. Separate image tests confirmed 3840×2176 output at 8×. With the tagged renderer, the same paced X11 route at 8× internal resolution averaged **29.32 draw FPS** (1,050 drawing fields in 35.815 seconds). The slowest five-second gameplay segment averaged 27.26. The window stayed at 1280×720.
 
-The [EOP astra-6.3 changes](https://github.com/thebabyhippo303/eye-of-providence/compare/v0.1.0...astra-6.3) reuse the PSP readback buffer and copy to the caller in one pass. With the HXH host at 718c03b, two alternating **uncapped, offscreen 8×** runs measured 23.62 and 24.22 draw FPS on v0.1.0 and 35.68 and 35.49 on the new readback path. This measures throughput on this machine. The game still targets 30 draw FPS. New installs fetch the tagged renderer. An explicitly selected existing v0.1.0 tree still works with the host fallback.
+The [EOP astra-6.3 changes](https://github.com/thebabyhippo303/eye-of-providence/compare/v0.1.0...astra-6.3) reuse the PSP readback buffer and copy to the caller in one pass. With the HXH host at 718c03b, two alternating **uncapped, offscreen 8×** runs measured 23.62 and 24.22 draw FPS on v0.1.0 and 35.68 and 35.49 on the new readback path. This measures throughput on this machine. The game still targets 30 draw FPS. New installs fetch the tagged renderer. An explicitly selected older API 3 tree still works. The build downloads the missing queue header into the build directory and checks its SHA-256.
 
 Use `python3 tests/benchmark.py /path/to/game.iso --scale 2` to repeat the timed window. `--force-refresh` submits every field for comparison. The command uses a private test save and starts the timer only after the tutorial has loaded.
+
+### Combat measurements
+
+The combat route measures fields 15,121–19,020, including enemy intros, both battles and the gate transition. It runs in a 1280×720 X11 window on the same laptop. Each sample spans 300 PSP display fields. The game issued draws in 1,950 of those 3,900 fields.
+
+| Internal resolution | Presentation | Average draw FPS | Slowest sample |
+| --- | --- | ---: | ---: |
+| 480×272 | Synchronous | 29.93 | 29.41 |
+| 1920×1088 | Synchronous | 26.32 | 22.18 |
+| 1920×1088 | One frame queued | 29.75 | 28.98 |
+
+Run `python3 tests/benchmark.py /path/to/game.iso --combat --scale 4` to measure your system. Add `--sync-video` for the synchronous path. The [EOP queue](https://github.com/thebabyhippo303/eye-of-providence/blob/astra-6.3.1/include/providence/frame_queue.h) keeps one immutable packet in flight and consumes completed pictures on the window thread. All 28 story images in the long replay matched the synchronous host byte for byte.
 
 ## Timed development
 
@@ -104,6 +116,8 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+111 min** — Ran the public combat replay from an empty save root. The 19,040-field story segment logged zero submissions refused, GE memory faults, unsupported records, list errors and audio write errors. The overwrite and Continue checks also passed.
 - **T+118 min** — Decoded the disc's PSMF stream through both native paths. All 4,196 RGBA frames matched the FFmpeg reference as one SHA-256 digest. Both paths decoded 3,017 ATRAC3plus packets. The small ring test exercised 1,773 callbacks and 794 wraps.
 - **T+132 min** — Reproduced and resolved the documentation checksum mismatch in the pinned public Kit 07 packaging. The compiler, its verifier and its manifest remain unchanged.
+- **T+136 min** — Built the public checkout in an isolated home, using local FFmpeg development files and cached EOP dependencies. The fetched tooling reproduced the original ELF and native object digests.
+- **T+140 min** — Published the optional EOP queue under tag astra-6.3.1. Rechecked the real combat replay and all 63 EOP tests with GPU cases enabled.
 
 ## License and credits
 

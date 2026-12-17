@@ -78,7 +78,7 @@ else
   echo "Eye of Providence tree at $EOP has an unknown layout" >&2; exit 1
 fi
 if ! grep -qs NGE_HAS_REPEAT_DISPLAY "$EOP/runtime/nimbus-psp-hle/include/nimbus_ge_decoder.h"; then
-  echo 'Using a compatibility renderer. For PSP readback improvements use EOP tag astra-6.3.'
+  echo 'Using a compatibility renderer. For PSP readback improvements use EOP tag astra-6.3.1.'
 fi
 realpath "$EOP" > "$TOOLS/eop.path"
 echo "setup ok"

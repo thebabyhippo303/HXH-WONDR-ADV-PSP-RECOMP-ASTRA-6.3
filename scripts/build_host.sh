@@ -19,7 +19,7 @@ if [ -d "$TOOLS/ffmpeg-dev/usr/include/x86_64-linux-gnu" ]; then
   export LIBRARY_PATH="$TOOLS/ffmpeg-dev/ld${LIBRARY_PATH:+:$LIBRARY_PATH}"
 fi
 
-# Locate Eye of Providence: public repo checkout (astra-6.3, API v3) or the release tree layout.
+# Locate Eye of Providence: public repo checkout (astra-6.3.1, API v3) or the release tree layout.
 EOP="${EOP_DIR:-}"
 if [ -z "$EOP" ]; then
   for cand in "$(cat "$TOOLS/eop.path" 2>/dev/null || true)" "$TOOLS/eye-of-providence" "$HOME/eye-of-providence-public" "$HOME/eye-of-providence" "$HOME/eye-of-providence-release"; do
@@ -64,12 +64,27 @@ INPUT_DIR="$EOP/renderer/base/native/sagas"
 [ -f "$INPUT_DIR/psp_input.hpp" ] || INPUT_DIR="$EOP/source/renderer/base/native/sagas"
 [ -f "$INPUT_DIR/psp_input.hpp" ] || { echo "Missing EOP PSP input engine in $EOP" >&2; exit 1; }
 "$CXX" -std=c++17 -O2 -g -I"$INPUT_DIR" -c host/gamepad.cpp -o build/gamepad.o
+# The optional POSIX adapter works against older API 3 installations too.
+# Install only the missing header into the private build, leaving EOP alone.
+QUEUE="$ROOT/build/queue-include"
+if [ ! -f "$EOP_INC/providence/frame_queue.h" ]; then
+  file="$QUEUE/providence/frame_queue.h"
+  mkdir -p "$(dirname "$file")"
+  digest=814855e567700582a8c9e23f2407505516f187346431964126855d063e680642
+  if [ ! -f "$file" ] || [ "$(sha256sum < "$file" | cut -d' ' -f1)" != "$digest" ]; then
+    echo '== fetching the EOP host queue for an older API 3 tree'
+    curl -fsSL --retry 2 -o "$file.$$.tmp" \
+      https://raw.githubusercontent.com/thebabyhippo303/eye-of-providence/beab442028ecd837251ca72b96f1f7e9c338d8ed/include/providence/frame_queue.h
+    printf '%s  %s\n' "$digest" "$file.$$.tmp" | sha256sum --check --strict
+    mv "$file.$$.tmp" "$file"
+  fi
+fi
 python3 -B tools/gen_hle_table.py --strings-from host/*.c host/*.h
 includes=(
   -I"$ROOT/host" -I"$ROOT/build"
   -I"$LIFT/source/cpu/include" -I"$LIFT/source/cpu/src" -I"$LIFT/source/split"
   -I"$NIMBUS_HLE_INC"
-  -I"$EOP_INC" -I"$EOP_INC/providence"
+  -I"$EOP_INC" -I"$EOP_INC/providence" -I"$QUEUE"
   -I"$HASHI/components/psp-io/include"
 )
 if [ "${1:-}" = --movie-check ]; then

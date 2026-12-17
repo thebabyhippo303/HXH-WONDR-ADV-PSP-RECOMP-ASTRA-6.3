@@ -136,7 +136,7 @@ typedef struct HostMachine {
   uint64_t fast_until, stats_from;
   struct ScaleEvent { uint64_t field; int scale; } scales[32];
   int scale_count, force_refresh;
-  int pace_headless;
+  int pace_headless, sync_video;
 
   // input
   uint32_t pad_buttons;           // live pad state (keyboard)
