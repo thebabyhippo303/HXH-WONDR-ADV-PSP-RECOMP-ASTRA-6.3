@@ -420,7 +420,7 @@ static int32_t atrac_remain(HostMachine* m, uint32_t id) {
 static int atrac_ensure_packet(HostMachine* m, AtState* st, uint32_t pktIdx) {
   if (st->decbuf && st->decPkt == (int64_t)pktIdx) return 1;
   if (!st->dec) {
-    st->dec = atrac_decoder_create(st->ch, st->sampleRate ? (int)st->sampleRate : 44100, (int)st->frame);
+    st->dec = atrac_decoder_create(st->codec, st->ch, st->sampleRate ? (int)st->sampleRate : 44100, (int)st->frame);
     if (!st->dec) { static int lg0 = 0; if (lg0++ < 5) machine_log(m, "[atrac] decoder create FAILED (libavcodec unavailable?)\n"); return 0; }
     if (!st->decbuf) st->decbuf = malloc(sizeof(int16_t) * 2048 * 2);
     if (!st->decbuf) return 0;
@@ -641,6 +641,13 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
     }
     RET(0);
   }
+  case H_sceKernelSysClock2USecWide: {
+    uint64_t ticks = ((uint64_t)A1 << 32) | A0;
+    if (A2) wr32(m,A2,(uint32_t)(ticks / 1000000));
+    if (A3) wr32(m,A3,A2 ? ticks%1000000 : (uint32_t)ticks);
+    RET(0);
+  }
+  case H_sceImposeSetUMDPopup: m->umd_popup = !!A0; RET(0);
   case H_sceKernelGetSystemTimeLow: RET((uint32_t)m->now_us);
   case H_sceKernelGetSystemTimeWide: RET64(m->now_us);
   case H_sceKernelSleepThread:
@@ -1324,7 +1331,7 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
     uint32_t buf = A0; int n = (int)A1;
     if (!buf) RET(0);
     uint32_t btns = input_current(m);
-    if (m->hle_trace && (btns || (m->fields >= 295 && m->fields <= 320))) machine_log(m, "[ctrl] ReadBufferPositive buttons=%08x field=%llu\n", btns, (unsigned long long)m->fields);
+    if (btns && (m->hle_trace || getenv("HXH_BUTTON_LOG"))) machine_log(m, "[ctrl] ReadBufferPositive buttons=%08x field=%llu\n", btns, (unsigned long long)m->fields);
     for (int i = 0; i < n && i < 4; i++) {
       wr32(m, buf + i * 16, (uint32_t)(m->now_us / 1000u));
       wr32(m, buf + i * 16 + 4, btns);
@@ -1519,6 +1526,36 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
   }
 
   /* ======================= sceAtrac3plus ======================= */
+  case H_sceAtracGetAtracID: {
+    if (A0!=0x1000 && A0!=0x1001) RET(0x80630004);
+    for (int i=0;i<8;i++) if (!at_st[i].used) {
+      at_st[i]=(AtState){.used=1,.codec=(int)A0,.spf=A0==0x1000?2048:1024};
+      RET(i);
+    }
+    RET(0x80630003);
+  }
+  case H_sceAtracLowLevelInitDecoder: {
+    if (A0>=8 || !at_st[A0].used || !A1) RET(0x80630005);
+    AtState* a=&at_st[A0];
+    int src=rd32(m,A1),dst=rd32(m,A1+4),size=rd32(m,A1+8);
+    machine_log(m,"[atrac] lowlevel id=%d codec=%x channels=%d to %d bytes=%d\n",A0,a->codec,src,dst,size);
+    if (src<1 || src>2 || dst<1 || dst>2 || size<=0 || size>4096) RET(0x80630004);
+    if (a->dec) atrac_decoder_free(a->dec);
+    a->dec=atrac_decoder_create(a->codec,src,44100,size);
+    a->ch=dst; a->frame=size;
+    RET(a->dec ? 0 : 0x80630004);
+  }
+  case H_sceAtracLowLevelDecode: {
+    if (A0>=8 || !at_st[A0].used || !A1 || !A2 || !A3 || !T0) RET(0x80630005);
+    AtState* a=&at_st[A0];
+    wr32(m,A2,0); wr32(m,T0,0);
+    if (!a->dec) RET(0x80630004);
+    int frames=atrac_decoder_decode(a->dec,gptr(m,A1),a->frame,(int16_t*)gptr(m,A3),a->ch,a->spf);
+    if (frames<0) { machine_fatal(m,"invalid ATRAC packet id=%d bytes=%u",A0,a->frame); RET(0x80630002); }
+    wr32(m,A2,a->frame); wr32(m,T0,frames*a->ch*2);
+    if (++a->sample<=3) machine_log(m,"[atrac] id=%u decoded frames=%d\n",A0,frames);
+    RET(0);
+  }
   case H_sceAtracReinit: {
     if (A0+2*A1>12) RET(0x80630011);
     for (int i=0;i<8;++i) if (at_st[i].used) RET(0x80630003);

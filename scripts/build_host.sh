@@ -63,6 +63,6 @@ python3 -B tools/gen_hle_table.py --strings-from host/*.c host/*.h
   "$GE/ge_decoder.c" "$GE/ge_ops.c" "$GE/ge_validate.c" "$GE/ge_vtx.c" "$GE/tex_decode.c" "$GE/tex_key.c" \
   "$HASHI/build/components/psp-io/libhashi_psp_io.a" "$HASHI/build/components/psp-cso/libhashi_psp_cso.a" \
   -L"$EOP_LIBDIR" -l"$EOP_LIBNAME" -Wl,-rpath,"$EOP_LIBDIR" \
-  -lX11 -lpng16 -lasound -lm -lpthread -ldl \
+  -lX11 -lpng16 -lasound -lavcodec -lavutil -lswresample -lm -lpthread -ldl \
   -o "$ROOT/build/hxh_host"
 echo "built: $ROOT/build/hxh_host"

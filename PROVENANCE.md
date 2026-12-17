@@ -5,3 +5,5 @@ The Linux host adapts our [Ultimate Ninja Impact](https://github.com/thebabyhipp
 [Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates the executable locally. [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) provides disc and memory-stick I/O. [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence) v0.1.0 supplies the graphics backend and GE decoder. These separate projects retain their respective licenses.
 
 PPSSPP v2.0.1 is used as an external input preparation tool. The native host links the local Kit 07 object and has no PPSSPP runtime dependency. The generated imports, compiled programs and game media stay local. No affiliation with the game's publishers or rights holders is implied.
+
+Wonder Adventure uses PSP low-level ATRAC3. This port uses the system FFmpeg decoder and resampler through their public development headers. The inherited high-level audio helper now selects the codec by PSP format. No codec binaries are bundled.

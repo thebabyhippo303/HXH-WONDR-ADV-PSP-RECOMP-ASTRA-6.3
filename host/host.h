@@ -72,7 +72,7 @@ typedef struct HostMachine {
   const NimbusPspProgram* prog;
   const NimbusPspNativeModule* mod;
 
-  uint32_t sdk_version;
+  uint32_t sdk_version, umd_popup;
   // memory
   uint8_t* fastmem;               // 1 GB reserved
   uint32_t heap_next;             // next free low address in user RAM

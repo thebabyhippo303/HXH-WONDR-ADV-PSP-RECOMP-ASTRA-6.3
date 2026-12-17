@@ -24,3 +24,4 @@ Port source is distributed under GPL-3.0-or-later, following the Nimbus referenc
 - **T+10 min** — Reached the Japanese title screen with original disc data. A 2,250-field diagnostic submitted 2,250 frames, with zero rejected submissions and zero GE memory faults. This is a boot result. Gameplay and sound are still being checked.
 
 The host uses a Kit 07 object built locally from NPJH-50624. It implements the PSP services used at boot, including fixed pools, extended stacks, blocking mailbox receive, lightweight mutex callbacks and Audio Output2 timing. See [source credits](PROVENANCE.md).
+- **T+15 min** — Verified controller-driven NEW GAME selection and the nickname prompt. The audio path now decodes the disc's ATRAC3 packets through FFmpeg (1,024 frames per packet) and produces nonzero stereo PCM on the Output2 channel. Tested with an ALSA null sink. This verifies PCM production, not listening quality.

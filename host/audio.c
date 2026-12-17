@@ -164,7 +164,7 @@ void audio_ch_reserve(HostMachine* m, int ch, int samples, int format) {
   c->reserved = 1;
   c->samples = samples;
   c->dataLen = samples;
-  c->format = format ? 1 : 0;
+  c->format = (format & 0x10) ? 0 : 1;
   c->playLen = 0;
 }
 void audio_ch_release(HostMachine* m, int ch) {
@@ -187,7 +187,7 @@ void audio_ch_set_volume(HostMachine* m, int ch, int volL, int volR) {
 void audio_ch_set_format(HostMachine* m, int ch, int format) {
   audio_ensure(m);
   if (ch < 0 || ch >= AUDIO_CHANNELS_MAX) return;
-  g_audio.ch[ch].format = format ? 1 : 0;
+  g_audio.ch[ch].format = (format & 0x10) ? 0 : 1;
 }
 int audio_ch_samples(HostMachine* m, int ch) {
   (void)m;
