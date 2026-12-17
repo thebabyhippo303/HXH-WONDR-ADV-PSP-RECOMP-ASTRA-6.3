@@ -169,6 +169,7 @@ int main(int argc, char** argv) {
 
 done:
   input_close(m);
+  movie_shutdown(m);
   { uint64_t pic=0, sub=0, ref=0; ge_stats(m, &pic, &sub, &ref);
   machine_log(m, "== exit code=%d fields=%llu frames_drawn=%llu submitted=%llu refused=%llu ==\n",
               m->stop_code, (unsigned long long)m->fields,

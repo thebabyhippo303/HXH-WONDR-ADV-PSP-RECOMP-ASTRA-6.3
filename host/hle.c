@@ -1634,65 +1634,33 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
     RET(0);
   }
 
-  /* ======================= sceMpeg (v1 stubs: no FMV decode yet) ======================= */
-  case H_sceMpegInit: RET(0);
-  case H_sceMpegFinish: RET(0);
-  case H_sceMpegQueryMemSize: RET(0x00400000u);
-  case H_sceMpegRingbufferQueryMemSize: RET((uint32_t)A0 * (104u + 2048u));
-  case H_sceMpegRingbufferConstruct: {
-    /* SceMpegRingbuffer: write packet bookkeeping the game may read back */
-    if (A0) { memset(gptr(m, A0), 0, 104); wr32(m, A0 + 0x0C, A2); wr32(m, A0 + 0x10, A1); wr32(m, A0 + 0x14, A3); }
-    { static int lg = 0; if (lg++ < 10) machine_log(m, "[mpeg] RingbufferConstruct rb=%08x packets=%u data=%08x size=%u cb=%08x\n", A0, A1, A2, A3, c->r[12]); }
-    RET(0);
-  }
-  case H_sceMpegRingbufferDestruct: RET(0);
-  case H_sceMpegRingbufferPut: {
-    static int lg = 0; if (lg++ < 20) machine_log(m, "[mpeg] RingbufferPut rb=%08x numPackets=%u avail=%u\n", A0, A1, A2);
-    RET(0);
-  }
-  case H_sceMpegRingbufferAvailableSize: RET(0);
-  case H_sceMpegCreate: {
-    static int lg = 0; if (lg++ < 10) machine_log(m, "[mpeg] Create mpeg=%08x data=%08x size=%u rb=%08x width=%u mode=%u\n", A0, A1, A2, A3, c->r[12], c->r[13]);
-    if (A1) memset(gptr(m, A1 + 0x30), 0, 24);
-    RET(0);
-  }
-  case H_sceMpegDelete: RET(0);
-  case H_sceMpegRegistStream: RET(1);
-  case H_sceMpegUnRegistStream: RET(0);
-  case H_sceMpegFlushAllStream: RET(0);
-  case H_sceMpegMallocAvcEsBuf: RET(1);
-  case H_sceMpegFreeAvcEsBuf: RET(0);
-  case H_sceMpegQueryStreamSize: {
-    if (A1) wr32(m, A1, 0);
-    static int lg = 0; if (lg++ < 10) machine_log(m, "[mpeg] QueryStreamSize buf=%08x -> 0 (stub)\n", A0);
-    RET(0x80610003);
-  }
-  case H_sceMpegQueryStreamOffset: {
-    if (A2) wr32(m, A2, 0);
-    RET(0x80610003);
-  }
-  case H_sceMpegQueryAtracEsSize: {
-    if (A1) wr32(m, A1, 0x10000u);
-    if (A2) wr32(m, A2, 0x10000u);
-    RET(0);
-  }
-  case H_sceMpegInitAu: {
-    if (A2) memset(gptr(m, A2), 0, 32);
-    RET(0);
-  }
+  /* PSMF ring buffer, access units and decode. */
+  case H_sceMpegInit:
+  case H_sceMpegFinish:
+  case H_sceMpegQueryMemSize:
+  case H_sceMpegRingbufferQueryMemSize:
+  case H_sceMpegRingbufferConstruct:
+  case H_sceMpegRingbufferDestruct:
+  case H_sceMpegRingbufferPut:
+  case H_sceMpegRingbufferAvailableSize:
+  case H_sceMpegCreate:
+  case H_sceMpegDelete:
+  case H_sceMpegRegistStream:
+  case H_sceMpegUnRegistStream:
+  case H_sceMpegFlushAllStream:
+  case H_sceMpegMallocAvcEsBuf:
+  case H_sceMpegFreeAvcEsBuf:
+  case H_sceMpegQueryStreamSize:
+  case H_sceMpegQueryStreamOffset:
+  case H_sceMpegQueryAtracEsSize:
+  case H_sceMpegInitAu:
   case H_sceMpegGetAvcAu:
-  case H_sceMpegGetAtracAu: {
-    static int lg = 0; if (lg++ < 30) machine_log(m, "[mpeg] %s mpeg=%08x stream=%u -> NO_DATA (no FMV decode yet)\n", id == H_sceMpegGetAvcAu ? "GetAvcAu" : "GetAtracAu", A0, A1);
-    if (A2) { wr32(m, A2 + 0x10, 0); wr32(m, A2 + 0x14, 0); }
-    RET(0x8061000B);
-  }
-  case H_sceMpegAvcDecode: RET(0x8061000B);
-  case H_sceMpegAvcDecodeMode: RET(0);
-  case H_sceMpegAvcDecodeStop: RET(0);
-  case H_sceMpegAtracDecode: {
-    if (A2) memset(gptr(m, A2), 0, 4096);
-    RET(0);
-  }
+  case H_sceMpegGetAtracAu:
+  case H_sceMpegAvcDecode:
+  case H_sceMpegAvcDecodeMode:
+  case H_sceMpegAvcDecodeStop:
+  case H_sceMpegAtracDecode:
+    RET(movie_call(m,c,id));
 
   /* ======================= sceUtility ======================= */
   case H_sceUtilityLoadModule:

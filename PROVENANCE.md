@@ -11,3 +11,5 @@ Wonder Adventure uses PSP low-level ATRAC3. This port uses the system FFmpeg dec
 The local preparation path uses the PPSSPP v2.0.1 Linux AppImage from its official release, pinned by SHA-256. This is a preparation dependency only.
 
 The controller adapter uses the existing Nimbus PSP input engine in Eye of Providence's `renderer/base/native/sagas/psp_input.hpp`. Only the standard PSP controls are enabled for this title. SDL3 is loaded at runtime when available. The EOP header carries its own GPL-3.0-only notice.
+
+The local movie reader splits the PSP program stream into AVC and ATRAC3plus access units. It uses FFmpeg's public avcodec and swscale APIs for H.264 pictures and the same ATRAC path as the rest of the host for sound. The standalone check reads your disc and compares the output with the system FFmpeg command.

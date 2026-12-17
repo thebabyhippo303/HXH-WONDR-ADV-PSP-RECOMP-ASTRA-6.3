@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the host runtime and link it against the lifted core, hashi-lib and Eye of Providence.
 set -euo pipefail
+CALL_DIR="$PWD"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TOOLS="${TOOLS_DIR:-$ROOT/tools}"
 WORK="${WORK:-$ROOT/work}"
@@ -64,18 +65,32 @@ INPUT_DIR="$EOP/renderer/base/native/sagas"
 [ -f "$INPUT_DIR/psp_input.hpp" ] || { echo "Missing EOP PSP input engine in $EOP" >&2; exit 1; }
 "$CXX" -std=c++17 -O2 -g -I"$INPUT_DIR" -c host/gamepad.cpp -o build/gamepad.o
 python3 -B tools/gen_hle_table.py --strings-from host/*.c host/*.h
-"$CC" -O2 -g \
-  -I"$ROOT/host" -I"$ROOT/build" \
-  -I"$LIFT/source/cpu/include" -I"$LIFT/source/cpu/src" -I"$LIFT/source/split" \
-  -I"$NIMBUS_HLE_INC" \
-  -I"$EOP_INC" -I"$EOP_INC/providence" \
-  -I"$HASHI/components/psp-io/include" \
-  "$ROOT/host/main.c" "$ROOT/host/input.c" "$ROOT/host/machine.c" "$ROOT/host/hle.c" "$ROOT/host/ge.c" "$ROOT/host/sas.c" "$ROOT/host/audio.c" "$ROOT/host/atrac.c" \
+includes=(
+  -I"$ROOT/host" -I"$ROOT/build"
+  -I"$LIFT/source/cpu/include" -I"$LIFT/source/cpu/src" -I"$LIFT/source/split"
+  -I"$NIMBUS_HLE_INC"
+  -I"$EOP_INC" -I"$EOP_INC/providence"
+  -I"$HASHI/components/psp-io/include"
+)
+if [ "${1:-}" = --movie-check ]; then
+  test -n "${2:-}" || { echo 'Pass your ISO or ZIP after --movie-check' >&2; exit 2; }
+  for test in movie movie_hle; do
+    files=(host/psmf.c host/atrac.c)
+    if [ "$test" = movie_hle ]; then files+=(host/mpeg.c); fi
+    "$CC" -O2 -g "${includes[@]}" "tests/$test.c" "${files[@]}" \
+      -lavcodec -lavutil -lswresample -lswscale -o "build/$test"
+  done
+  disc="$2"
+  if [[ $disc != /* ]]; then disc="$CALL_DIR/$disc"; fi
+  exec python3 -IB tests/movie.py "$disc"
+fi
+"$CC" -O2 -g "${includes[@]}" \
+  "$ROOT/host/main.c" "$ROOT/host/input.c" "$ROOT/host/machine.c" "$ROOT/host/hle.c" "$ROOT/host/ge.c" "$ROOT/host/sas.c" "$ROOT/host/audio.c" "$ROOT/host/atrac.c" "$ROOT/host/mpeg.c" "$ROOT/host/psmf.c" \
   "$LIFT/source/lifted.o" "$ROOT/build/gamepad.o" \
   "$GE/ge_decoder.c" "$GE/ge_ops.c" "$GE/ge_validate.c" "$GE/ge_vtx.c" "$GE/tex_decode.c" "$GE/tex_key.c" \
   "$HASHI/build/components/psp-io/libhashi_psp_io.a" "$HASHI/build/components/psp-cso/libhashi_psp_cso.a" \
   -L"$EOP_LIBDIR" -l"$EOP_LIBNAME" -Wl,-rpath,"$EOP_LIBDIR" \
-  -lX11 -lpng16 -lasound -lavcodec -lavutil -lswresample -lm -lpthread -ldl -lstdc++ \
+  -lX11 -lpng16 -lasound -lavcodec -lavutil -lswresample -lswscale -lm -lpthread -ldl -lstdc++ \
   -o "$ROOT/build/hxh_host.$$.tmp"
 mv -f "$ROOT/build/hxh_host.$$.tmp" "$ROOT/build/hxh_host"
 echo "built: $ROOT/build/hxh_host"

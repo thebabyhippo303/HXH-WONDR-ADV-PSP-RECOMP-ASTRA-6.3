@@ -2,11 +2,11 @@
 
 A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates your executable to C. This host links the resulting object with [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) and [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence). You supply your own disc. No game assets or translated game code are distributed here.
 
-**Verified so far** — boot, title, New Game, save and Continue across launches, Chapter 1 selection, the forest, running jumps, fishing-rod swing, pressure plate, both tutorial battles, the gate opening and pushing the crate onto the weighted switch. The host produces music and effect PCM. ALSA file capture verified stereo signal and volume scaling. Speaker output has not been assessed. Full progression, movies and multiplayer are unverified. Some imported services remain partial.
+**Verified so far** — boot, title, New Game, save and Continue across launches, Chapter 1 selection, the forest, running jumps, fishing-rod swing, pressure plate, both tutorial battles, the gate opening and pushing the crate onto the weighted switch. The host produces music and effect PCM. ALSA file capture verified stereo signal and volume scaling. Speaker output has not been assessed. The movie decoder was checked separately. Story-triggered movie playback, full progression and multiplayer are unverified. Some imported services remain partial.
 
 ## Build and play
 
-For the graphical launcher install Python 3 with PyGObject and GTK 3 (on Ubuntu, `python3-gi gir1.2-gtk-3.0`). Use a Linux x86-64 desktop with X11 or XWayland, Vulkan drivers, Git, Clang and Clang++ 20, make, CMake, Ninja, Python 3, curl, 7-Zip, Xvfb and xauth. Install development headers for X11, PNG, ALSA and FFmpeg (libavcodec, libavutil and libswresample). Eye of Providence has its own build dependencies.
+For the graphical launcher install Python 3 with PyGObject and GTK 3 (on Ubuntu, `python3-gi gir1.2-gtk-3.0`). Use a Linux x86-64 desktop with X11 or XWayland, Vulkan drivers, Git, Clang and Clang++ 20, make, CMake, Ninja, Python 3, curl, 7-Zip, Xvfb and xauth. Install development headers for X11, PNG, ALSA and FFmpeg (libavcodec, libavutil, libswresample and libswscale). Eye of Providence has its own build dependencies.
 
 ```sh
 git clone https://github.com/thebabyhippo303/HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3.git
@@ -62,6 +62,10 @@ The host reads the Nimbus single-player PSP text format. Use `--record-input wor
 
 Each line is `FIELD BUTTONS [LENGTH [LX LY]]`. Length defaults to six fields. Use `+N` for a relative start, `+` to combine buttons and `0x0` to move the analog stick without a button. The neutral stick position is 128,128. For example, `150 CIRCLE 11` dismisses the first notice and `+1300 START 11` presses Start at field 1450. Live input resumes after the last scripted event. `--fast-until N` runs the intro uncapped and muted until field N.
 
+## Movie decoder check
+
+After building, run `scripts/build_host.sh --movie-check "/path/to/game.iso"` with the FFmpeg CLI installed. The test feeds the real movie from the disc into both the packet decoder and a PSP ring-buffer test. The latter supplies a file-backed callback in place of the game callback. Each test hashes the visible RGBA rows, compares the digest with FFmpeg, checks the count of decoded audio packets and leaves the media on your disc. A matching digest establishes picture decoding for this stream. In-game playback, seeking and synchronization still need a playthrough to the movie.
+
 ## Performance
 
 The compact F1 display shows the number of display fields with **new GE draws** per second, the field rate, average interval between drawing fields and the actual renderer readback size. Identical images drawn again by the game still count as draws. An unchanged display with no new GE commands reuses the last picture. The host still polls input and runs the game on those fields.
@@ -96,6 +100,7 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+91 min** — Verified the Practice button, separate save and live keyboard control. At the rod checkpoint, equipped, locked onto the branch and swung using live input.
 - **T+97–106 min** — Reached combat through live input, defeated two enemies and operated the weighted switch. The separate, shorter scripted route reproduced both enemy defeats.
 - **T+111 min** — Ran the public combat replay from an empty save root. The 19,040-field story segment logged zero submissions refused, GE memory faults, unsupported records, list errors and audio write errors. The overwrite and Continue checks also passed.
+- **T+118 min** — Decoded the disc's PSMF stream through both native paths. All 4,196 RGBA frames matched the FFmpeg reference as one SHA-256 digest. Both paths decoded 3,017 ATRAC3plus packets. The small ring test exercised 1,773 callbacks and 794 wraps.
 
 ## License and credits
 

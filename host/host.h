@@ -184,6 +184,8 @@ uint32_t machine_alloc_block(HostMachine* m, int type, uint32_t size, uint32_t a
 /* hle.c */
 int hle_call(NimbusPspCtx* c, uint32_t nid);
 void hle_init(HostMachine* m);
+uint32_t movie_call(HostMachine* m, NimbusPspCtx* c, int id);
+void movie_shutdown(HostMachine* m);
 void hle_free_gstack(HostMachine* m, uint32_t addr, uint32_t size);
 void hle_invoke_callback(HostMachine* m, uint32_t cbid, uint32_t arg);
 void hle_run_guest_nested(NimbusPspCtx* c, uint32_t entry, uint32_t sentinel, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);
