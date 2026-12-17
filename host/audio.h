@@ -9,6 +9,7 @@ struct HostMachine;
 
 void audio_init(struct HostMachine* m);
 void audio_shutdown(struct HostMachine* m);
+void audio_reset_output(void);
 /* capture guest PCM buffer for a channel output; volL/volR are PSP pan
  * volumes (0x8000 = unity) when panned!=0, ignored otherwise. */
 void audio_capture(struct HostMachine* m, int ch, uint32_t guestBuf, int panned, int volL, int volR);

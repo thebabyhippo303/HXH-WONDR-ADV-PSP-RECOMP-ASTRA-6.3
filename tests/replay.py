@@ -46,6 +46,17 @@ ROPE = FOREST + [
 ]
 
 
+SWITCH = ROPE + [
+    "11290-11335:WEST", "11340-11530:NORTH", "11430-11441:CIRCLE",
+    "11570-11579:CIRCLE", "11680-11694:CIRCLE", "11800-11812:CIRCLE",
+    "11925-11936:CIRCLE", "12040-12054:CIRCLE", "12120-12137:WEST",
+    "12138-12159:NORTH+WEST", "12210-12230:NORTH+EAST",
+    "12320-12330:CIRCLE", "12430-12442:CIRCLE", "12560-12572:CIRCLE",
+    "12670-12684:CIRCLE", "12800-12815:CIRCLE", "12910-12921:CIRCLE",
+    "13040-13054:CIRCLE", "13160-13174:CIRCLE",
+]
+
+
 def run(iso, out, name, route, frames, shots, *args):
     log = out / f"{name}.log"
     directory = out / name
@@ -82,9 +93,9 @@ def main():
     if args.saves_only:
         route, fields, shots = NEW, 2720, [1650, 2260, 2530]
     else:
-        route, fields = ROPE, 11260
+        route, fields = SWITCH, 12800
         shots = [1650, 2260, 2530, 6980, 7230, 7770, 8290, 8500, 9020,
-                 9820, 9970, 10040, 11080, 11150, 11220]
+                 9820, 9970, 10040, 11080, 11150, 11220, 12270, 12430, 12570]
     run(iso, out, "story", route, fields, shots, "--nickname", "アストラ")
     slot = out / "test/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN"
     initial = slot.read_bytes()

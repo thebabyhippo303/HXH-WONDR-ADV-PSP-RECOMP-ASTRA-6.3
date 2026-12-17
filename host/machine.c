@@ -63,6 +63,8 @@ void machine_init(HostMachine* m) {
   m->scale = 1;
   m->win_w = 960; m->win_h = 544;
   m->start_hud = 1;
+  m->volume = 100;
+  m->pause_unfocused = 1;
   m->ge_cbid = 0xffffffffu;
 }
 

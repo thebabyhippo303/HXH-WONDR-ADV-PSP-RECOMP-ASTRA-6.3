@@ -2,7 +2,7 @@
 
 A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates your executable to C. This host links the resulting object with [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) and [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence). You supply your own disc. No game assets or translated game code are distributed here.
 
-**Verified so far** — boot, title, New Game, save and Continue across launches, Chapter 1 selection, the first forest, jumping up ledges and dashing. The host produces music and effect PCM. The initial checks used a null audio device. Full progression, movies and multiplayer are unverified. Some imported services remain partial.
+**Verified so far** — boot, title, New Game, save and Continue across launches, Chapter 1 selection, the first forest, jumping up ledges and dashing. The host produces music and effect PCM. ALSA file capture verified stereo signal and volume scaling. Speaker output has not been assessed. Full progression, movies and multiplayer are unverified. Some imported services remain partial.
 
 ## Build and play
 
@@ -34,7 +34,11 @@ The optional SDL3 runtime enables hot-plugged controllers. Use the left stick to
 | L / R | Q / E |
 | Start / Select | Enter / Backspace |
 | HUD / resolution / fullscreen | F1 / F2 / F11 |
+| Pause / resume | P or Pause |
+| Mute / volume down / up | M / [ / ] |
 | Quit | Escape |
+
+The game pauses on loss of focus by default. Disable **Pause when inactive** or use `--background-play` to keep it running. Set the starting volume with the launcher slider or `--volume 0` through `--volume 100`. Turning off **Sound** or using `--no-audio` leaves the playback device closed. Runtime adjustments last until exit.
 
 For a first run press X at the autosave notice, Enter at the title, then Up and X for NEW GAME. The nickname defaults to Nimbus. Pass `--nickname Astra` to set it (up to eight UTF-16 units). Use Left and X for **はい** (Yes) at the confirmation prompts. Select Story Mode, then Chapter 01. X advances dialogue. Hold E while moving to dash. In the fishing-rod tutorial, Down equips the rod, S lets you aim with I/J/K/L, and S casts.
 
@@ -42,7 +46,7 @@ The default save is in `work/memstick/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN`.
 
 ## Replay the first area
 
-Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script creates an isolated save root, starts a story, climbs two ledges, runs across the gap, swings across the next valley with the rod, then checks a save overwrite and a Continue in separate processes. It uses ALSA's null output. It requires a filesystem with hard links for the backup check. Local screenshots and logs go under `work/replay-*`. Inspect the running jump at field 8290, the CLEAR banner at 8500, the rod lock at 9820, the swing at 9970, the landing confirmation at 11220 and the reloaded chapter at 2700. The counter checks alone cannot tell you what is on screen.
+Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script creates an isolated save root, starts a story, climbs two ledges, runs across the gap, swings across the next valley with the rod, lowers the stone barrier, then checks a save overwrite and a Continue in separate processes. It uses ALSA's null output. It requires a filesystem with hard links for the backup check. Local screenshots and logs go under `work/replay-*`. Inspect the running jump at field 8290, the CLEAR banner at 8500, the rod lock at 9820, the swing at 9970, the landing confirmation at 11220, the pressure plate at 12270, the falling barrier at 12430 and the reloaded chapter at 2700. The counter checks alone cannot tell you what is on screen.
 
 ## Performance
 
@@ -72,6 +76,8 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+57 min** — Published tagged PSP improvements to Eye of Providence. All 63 EOP tests passed with GPU testing enabled. The comparison retained all 27 sampled 1× pictures and all seven resolution-switch captures, including 8×.
 - **T+59 min** — Verified the tagged build and timed the 8× route in an X11 window.
 - **T+67–70 min** — Locked onto the branch, swung across the ravine and jumped onto the opposite ledge. Tested the SDL3 input bridge using a virtual gamepad. Physical controllers remain unverified.
+- **T+74 min** — Lowered the stone barrier using the first pressure plate. Captured 110.71 seconds of 44.1 kHz stereo from the game through the ALSA file device.
+- **T+79 min** — Checked all 1,040,384 samples from a shorter capture at half volume against the full-volume output. Verified manual pause and loss of focus resume on the same field.
 
 ## License and credits
 

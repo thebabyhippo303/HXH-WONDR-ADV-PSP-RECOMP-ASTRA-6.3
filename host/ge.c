@@ -10,6 +10,7 @@
 #include <math.h>
 #include <png.h>
 #include <X11/Xlib.h>
+#include <X11/XKBlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 #include "host.h"
@@ -44,7 +45,10 @@ typedef struct HostGe {
   GC gc;
   XImage* img;
   uint32_t* xbuf;
-  int has_win, focused, pad_connected;
+  int has_win, focused, pad_connected, paused;
+  uint8_t held[256];
+  char notice[48];
+  uint64_t notice_until;
   HxhGamepad* pad;
   int win_w, win_h;
   int base_w, base_h;
@@ -161,6 +165,8 @@ void present_init(HostMachine* m) {
   XStoreName(g->dpy, g->win, "Hunter x Hunter - Wonder Adventure - Nimbus Recomp (Kit07)");
   XSelectInput(g->dpy, g->win, KeyPressMask | KeyReleaseMask | ExposureMask | StructureNotifyMask | FocusChangeMask);
   g->wm_delete = XInternAtom(g->dpy, "WM_DELETE_WINDOW", False);
+  Bool detectable = False;
+  XkbSetDetectableAutoRepeat(g->dpy, True, &detectable);
   XSetWMProtocols(g->dpy, g->win, &g->wm_delete, 1);
   g->gc = XCreateGC(g->dpy, g->win, 0, NULL);
   g->col_bg = rgb_pixel(g->dpy, scr, 12, 14, 18);
@@ -277,6 +283,27 @@ static void key_event(HostMachine* m, KeySym ks, int down) {
   }
 }
 
+static void sound_key(HostMachine* m, KeySym key) {
+  HostGe* g = m->ge;
+  if (m->no_audio) {
+    snprintf(g->notice, sizeof g->notice, "AUDIO DISABLED AT LAUNCH");
+  } else {
+    if (key == XK_m) m->muted = !m->muted;
+    else {
+      m->muted = 0;
+      m->volume += key == XK_bracketleft ? -5 : 5;
+      if (m->volume < 0) m->volume = 0;
+      if (m->volume > 100) m->volume = 100;
+    }
+    if (key == XK_m || m->volume == 0) audio_reset_output();
+    if (m->muted || !m->volume) snprintf(g->notice, sizeof g->notice, "MUTED");
+    else snprintf(g->notice, sizeof g->notice, "VOLUME %d%%", m->volume);
+  }
+  g->notice_until = g_now_ms() + 1400;
+  g->redraw = 1;
+  machine_log(m, "[host] %s\n", g->notice);
+}
+
 void present_pump(HostMachine* m) {
   HostGe* g = m->ge;
   if (!g || !g->has_win) return;
@@ -295,16 +322,25 @@ void present_pump(HostMachine* m) {
     if (ev.type == KeyPress) {
       KeySym ks = XLookupKeysym(&ev.xkey, 0);
       int alt = (ev.xkey.state & Mod1Mask) != 0;
+      unsigned code = ev.xkey.keycode & 255;
+      if (g->held[code] && ks != XK_bracketleft && ks != XK_bracketright) continue;
+      g->held[code] = 1;
       if (ks == XK_F1) { g->hud = !g->hud; g->redraw = 1; machine_log(m, "[host] HUD %s\n", g->hud ? "on" : "off"); }
       else if (ks == XK_F2) { present_cycle_scale(m); }
+      else if (ks == XK_p || ks == XK_Pause) { g->paused = !g->paused; g->redraw = 1; }
+      else if (ks == XK_m || ks == XK_bracketleft || ks == XK_bracketright) sound_key(m,ks);
       else if (ks == XK_F11 || (ks == XK_Return && alt)) { present_toggle_fullscreen(m); }
       else key_event(m, ks, 1);
     }
-    else if (ev.type == KeyRelease) key_event(m, XLookupKeysym(&ev.xkey, 0), 0);
+    else if (ev.type == KeyRelease) {
+      g->held[ev.xkey.keycode & 255] = 0;
+      key_event(m, XLookupKeysym(&ev.xkey, 0), 0);
+    }
     else if (ev.type == Expose) g->redraw = 1;
     else if (ev.type == FocusIn) g->focused = 1;
     else if (ev.type == FocusOut) {
       g->focused = 0;
+      memset(g->held, 0, sizeof g->held);
       m->pad_buttons = 0;
       memset(g_rel_pending, 0, sizeof g_rel_pending);
       g_rel_n = 0;
@@ -402,6 +438,16 @@ void present_frame(HostMachine* m, const uint8_t* rgba, int w, int h, int field)
     }
   }
   if (g->hud) draw_hud(m);
+  int paused = g->paused || (!g->focused && m->pause_unfocused && !m->route_n);
+  const char* message = paused ? (g->paused ? "PAUSED   P TO RESUME" : "PAUSED") :
+                        (g_now_ms() < g->notice_until ? g->notice : NULL);
+  if (message) {
+    int scale = dw >= 600 ? 2 : 1;
+    int width = ((int)strlen(message)*6+20)*scale;
+    int x = (dw-width)/2, y = (dh - 24*scale)/2;
+    hud_round_rect(g->xbuf, dw, dh, x, y, width, 24*scale, 4*scale, 0x0c191a, 234);
+    hud_text(g->xbuf, dw, dh, x+10*scale, y+8*scale, scale, 0xc0f458, 255, message);
+  }
   XPutImage(g->dpy, g->win, g->gc, g->img, 0, 0, 0, 0, (unsigned)dw, (unsigned)dh);
   XFlush(g->dpy);
 }
@@ -562,6 +608,27 @@ void ge_vblank(HostMachine* m) {
   HostGe* g = m->ge;
   if (!g || !g->dec) return;
   present_pump(m);
+  if (g->notice_until && g_now_ms() >= g->notice_until) {
+    g->notice_until = 0;
+    g->redraw = 1;
+  }
+  if (g->has_win && (g->paused || (!g->focused && m->pause_unfocused && !m->route_n))) {
+    machine_log(m, "[host] paused field=%llu\n", (unsigned long long)m->fields);
+    audio_reset_output();
+    g->redraw = 1;
+    while (!m->stop && (g->paused || (!g->focused && m->pause_unfocused && !m->route_n))) {
+      if (g->redraw && g->rgb) present_frame(m, g->rgb, g->rw, g->rh, (int)m->fields);
+      g->redraw = 0;
+      struct timespec pause_delay = {0, 16000000};
+      nanosleep(&pause_delay, NULL);
+      present_pump(m);
+    }
+    g->redraw = 1;
+    g->sample_ns = g->last_draw_ns = m->pace_deadline_ns = 0;
+    g->stats_ns = 0;
+    g->draw_times = 0;
+    machine_log(m, "[host] resumed field=%llu\n", (unsigned long long)m->fields);
+  }
   if (g->pad) {
     m->controller = hxh_pad_poll(g->pad, g->focused);
     const char* name = hxh_pad_name(g->pad);

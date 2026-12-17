@@ -95,6 +95,17 @@ int main(int argc, char** argv) {
       m->scales[m->scale_count++] = (struct ScaleEvent){field, scale};
     }
     else if (!strcmp(argv[i], "--no-gamepad")) m->disable_gamepad = 1;
+    else if (!strcmp(argv[i], "--volume") && i+1 < argc) {
+      char* end;
+      const char* value = argv[++i];
+      long volume = strtol(value, &end, 10);
+      if (end == value || *end || volume < 0 || volume > 100) {
+        fprintf(stderr, "Volume must be between 0 and 100.\n");
+        return 2;
+      }
+      m->volume = (int)volume;
+    }
+    else if (!strcmp(argv[i], "--background-play")) m->pause_unfocused = 0;
     else if (!strcmp(argv[i], "--no-audio")) m->no_audio = 1;
     else if (!strcmp(argv[i], "--verbose")) m->verbose = 1;
     else if (!strcmp(argv[i], "--trace")) { m->verbose = 1; m->hle_trace = 1; }

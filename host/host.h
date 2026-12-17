@@ -121,7 +121,7 @@ typedef struct HostMachine {
   // display / GE
   struct HostGe *ge;
   int headless;
-  int no_audio;
+  int no_audio, volume, muted, pause_unfocused;
   int scale;
   int win_w, win_h;         // requested window size (default 960x544)
   int start_fullscreen;     // open fullscreen at start

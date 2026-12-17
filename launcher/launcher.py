@@ -25,7 +25,7 @@ from check_disc import check, check_elf, prepare, ERRORS
 SCALES = (1, 2, 3, 4, 6, 8)
 WINDOWS = ("480x272", "960x544", "1280x720", "1440x816", "1920x1080", "2560x1440")
 DEFAULTS = {"iso": "", "scale": 1, "window": WINDOWS[1], "nickname": "Nimbus",
-            "fullscreen": False, "hud": True, "sound": True, "gamepad": True}
+            "fullscreen": False, "hud": True, "sound": True, "gamepad": True, "volume": 100, "pause": True}
 REPO = "https://github.com/thebabyhippo303/HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3"
 
 CSS = b"""
@@ -61,6 +61,9 @@ button.flat:hover { background: #243b39; }
 button.seg { min-width: 36px; padding: 7px 6px; border-radius: 8px; }
 button.seg:checked { background: #bff55b; border-color: #bff55b; }
 button.seg:checked label { color: #19291e; font-weight: 900; }
+scale trough { background: #395251; min-height: 4px; border: none; }
+scale highlight { background: #bff55b; border: none; }
+scale slider { background: #efffe2; border: none; }
 switch { background: #395251; border: none; border-radius: 20px; min-width: 42px; min-height: 24px; }
 switch:checked { background: #aedf55; }
 switch slider { background: #edf4ed; border: none; border-radius: 16px; margin: 3px; min-width: 18px; min-height: 18px; }
@@ -79,6 +82,7 @@ def load_settings():
                 data[key] = saved[key]
     except (OSError, ValueError, AttributeError):
         pass
+    data["volume"] = max(0, min(100, data["volume"]))
     if data["scale"] not in SCALES:
         data["scale"] = 1
     if data["window"] not in WINDOWS:
@@ -174,7 +178,7 @@ class Launcher(Gtk.Window):
         self.play.grab_default()
 
         settings = add(body, style(box(13, vertical=True), "card"), True)
-        self.panel = add(settings, box(13, vertical=True, padding=20), True)
+        self.panel = add(settings, box(9, vertical=True, padding=20), True)
         self.build_settings()
         bottom = add(root, box(8))
         add(bottom, label("Kit 07    /    hashi-lib    /    Eye of Providence", "dim"), True)
@@ -225,9 +229,18 @@ class Launcher(Gtk.Window):
         self.window_combo.connect("changed", self.on_window_changed)
         add(p, Gtk.Separator())
         self.toggles = {}
+        volume = add(p, box(12))
+        add(volume, label("Volume"))
+        self.gain = add(volume, Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5), True)
+        self.gain.set_digits(0)
+        self.gain.set_value_pos(Gtk.PositionType.RIGHT)
+        self.gain.set_value(self.settings["volume"])
+        self.gain.set_sensitive(self.settings["sound"])
+        self.gain.connect("value-changed", self.on_volume)
         for key, text, hint in (("fullscreen", "Fullscreen", "F11"),
                                 ("hud", "Performance HUD", "F1"), ("sound", "Sound", ""),
-                                ("gamepad", "Gamepad", "SDL3")):
+                                ("gamepad", "Gamepad", "SDL3"),
+                                ("pause", "Pause when inactive", "P")):
             row = add(p, box(12))
             add(row, label(text), True)
             add(row, label(hint, "mono"))
@@ -261,9 +274,15 @@ class Launcher(Gtk.Window):
             self.settings["window"] = combo.get_active_id()
             save_settings(self.settings)
 
+    def on_volume(self, scale):
+        self.settings["volume"] = round(scale.get_value())
+        save_settings(self.settings)
+
     def on_switch(self, switch, prop, key):
         state = switch.get_active()
         self.settings[key] = state
+        if key == "sound":
+            self.gain.set_sensitive(state)
         if key == "fullscreen":
             self.window_combo.set_sensitive(not state)
         save_settings(self.settings)
@@ -440,13 +459,15 @@ class Launcher(Gtk.Window):
             s[key] = toggle.get_active()
         save_settings(s)
         args = [ROOT / "scripts/run.sh", self.disc, "--scale", str(s["scale"]),
-                "--window", s["window"], "--nickname", s["nickname"]]
+                "--window", s["window"], "--nickname", s["nickname"], "--volume", str(s["volume"])]
         if s["fullscreen"]:
             args.append("--fullscreen")
         if not s["hud"]:
             args.append("--no-hud")
         if not s["sound"]:
             args.append("--no-audio")
+        if not s["pause"]:
+            args.append("--background-play")
         if not s["gamepad"]:
             args.append("--no-gamepad")
         try:
@@ -486,6 +507,7 @@ class Launcher(Gtk.Window):
                 ("Circle  ·  Confirm", "X"), ("Cross  ·  Jump / Back", "Z  or  Space"),
                 ("Square / Triangle", "A  /  S"), ("L / R  ·  Hold R to dash", "Q  /  E"),
                 ("Start / Select", "Enter  /  Backspace"), ("Toggle HUD / resolution", "F1  /  F2"),
+                ("Pause / Mute", "P  /  M"), ("Volume", "[  /  ]"),
                 ("Fullscreen / Quit", "F11  /  Esc"))):
             grid.attach(label(action), 0, i, 1, 1)
             grid.attach(label(keys, "ok"), 1, i, 1, 1)
