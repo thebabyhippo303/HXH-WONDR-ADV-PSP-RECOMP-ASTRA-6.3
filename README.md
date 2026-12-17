@@ -37,6 +37,10 @@ For a first run press X at the autosave notice, Enter at the title, then Up and 
 
 The default save is in `work/memstick/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN`. Save writes use a same-directory temporary file and atomic rename. On filesystems with hard links, an overwrite keeps the last same-sized file beside it as `DATA.BIN.bak`. Stop the game before restoring a backup.
 
+## Replay the first area
+
+Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script creates an isolated save root, starts a story, climbs two ledges, runs across the gap, then checks a save overwrite and a Continue in separate processes. It uses ALSA's null output. It requires a filesystem with hard links for the backup check. Local screenshots and logs go under `work/replay-*`. Inspect the running jump at field 8290, the CLEAR banner at 8500, the rod tutorial at 9020 and the reloaded chapter at 2700. The counter checks alone cannot tell you what is on screen.
+
 ## Timed development
 
 Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes, the recorded time for [Ultimate Ninja Impact](https://github.com/thebabyhippo303/UNI-PSP-RECOMP-DEEPSEEK1217).
@@ -47,6 +51,7 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+20 min** — Enabled the renderer's live display-list semantics, fixing invalid GE addresses in the first 3D area. Verified running and jumping. One scripted 8,500-field run recorded 8,500 submitted frames, 8,499 readbacks, zero rejected submissions, zero unsupported GE records, zero memory faults and zero list errors. These are diagnostic counts, not a gameplay frame rate.
 - **T+24 min** — A fresh checkout of 0086cc8 built from the ISO using prebuilt dependencies and reproduced the original ELF and compiled object hashes. Continue loaded the 17,408-byte save into Story Mode.
 - **T+28 min** — Verified a Japanese nickname in the written data, overwrote a test slot, compared its backup byte-for-byte to the previous file and reloaded into Chapter 01 in a new process.
+- **T+30 min** — Cleared the running-jump lesson and reached the fishing-rod explanation. The 9,100-field replay and both save checks passed at T+31 min.
 
 ## License and credits
 

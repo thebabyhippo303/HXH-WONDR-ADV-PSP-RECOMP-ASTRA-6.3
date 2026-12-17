@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Replay Chapter 1 from a blank, isolated memory stick. Requires a local build."""
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TITLE = ["150-160:CIRCLE", "1450-1460:START"]
+NEW = TITLE + ["1600-1610:UP", "1730-1740:CIRCLE", "1930-1940:CIRCLE",
+               "2190-2200:LEFT", "2300-2315:CIRCLE"]
+CONTINUE = TITLE + ["1700-1710:CIRCLE", "2050-2060:CIRCLE", "2300-2310:CIRCLE"]
+
+
+def advance(start, end, step):
+    return [f"{i}-{i+9}:CIRCLE" for i in range(start, end + 1, step)]
+
+
+FOREST = NEW + advance(2510, 3440, 155) + [
+    "3525-3540:LEFT", "3640-3655:CIRCLE"
+] + advance(3890, 6930, 150) + [
+    # Approach the low ledge, then jump up both steps.
+    "7070-7075:NORTH+WEST", "7076-7368:NORTH", "7126-7137:CROSS",
+    "7208-7220:CROSS", "7298-7310:CROSS", "7378-7390:CIRCLE",
+    "7500-7511:CIRCLE", "7590-7745:NORTH", "7820-7832:CIRCLE",
+    "7970-7982:CIRCLE", "8120-8130:CIRCLE",
+    # Align the camera with the ravine, dash, jump and reach the rod tutorial.
+    "8180-8204:EAST", "8205-8230:NORTH", "8231-8330:NORTH+R",
+    "8251-8262:CROSS", "8360-8370:CIRCLE", "8480-8490:CIRCLE",
+    "8580-8590:CIRCLE", "8650-8850:NORTH", "8855-8865:CIRCLE", "8980-8990:CIRCLE",
+]
+
+
+def run(iso, out, name, route, frames, shots, *args):
+    log = out / f"{name}.log"
+    directory = out / name
+    env = dict(os.environ, HXH_AUDIO_DEVICE="null")
+    cmd = [ROOT / "scripts/run.sh", iso, "--headless", "--no-hud",
+           "--memstick", out / "test", "--log", log, "--frames", str(frames),
+           "--route", ";".join(route), "--shots", ",".join(map(str, shots)),
+           "--shot-dir", directory, *args]
+    print(f"Running {name} ({frames} display fields)", flush=True)
+    subprocess.run(cmd, check=True, env=env)
+    data = log.read_text(errors="replace")
+    required = [f"exit code=0 fields={frames} ", "refused=0 ==",
+                "unsupported=0 mem_faults=0 list_errors=0"]
+    for part in required:
+        if part not in data:
+            raise SystemExit(f"Missing {part!r} in {log}")
+    for key in shots:
+        if not (directory / f"frame_{key:06d}.png").is_file():
+            raise SystemExit(f"Missing capture at field {key}. See {log}")
+    print("\n".join(data.splitlines()[-2:]))
+    return data
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("iso", type=Path)
+    parser.add_argument("--saves-only", action="store_true")
+    args = parser.parse_args()
+    iso = args.iso.resolve()
+    base = ROOT / "work"
+    base.mkdir(exist_ok=True)
+    out = Path(tempfile.mkdtemp(dir=base, prefix="replay-"))
+    print("Local captures and logs in", out, flush=True)
+    if args.saves_only:
+        route, fields, shots = NEW, 2720, [1650, 2260, 2530]
+    else:
+        route, fields = FOREST, 9100
+        shots = [1650, 2260, 2530, 6980, 7230, 7770, 8290, 8500, 9020]
+    run(iso, out, "story", route, fields, shots, "--nickname", "アストラ")
+    slot = out / "test/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN"
+    initial = slot.read_bytes()
+    if len(initial) != 17408 or "アストラ".encode("utf-16le") not in initial:
+        raise SystemExit("Unexpected save size or missing nickname")
+    run(iso, out, "overwrite", NEW, 2720, [2530], "--nickname", "Astra")
+    if slot.with_suffix(".BIN.bak").read_bytes() != initial:
+        raise SystemExit("Previous slot did not survive the overwrite")
+    before = slot.read_bytes()
+    if len(before) != 17408 or "Astra".encode("utf-16le") not in before:
+        raise SystemExit("Nickname missing after overwrite")
+    data = run(iso, out, "continue", CONTINUE, 2780, [1900, 2700])
+    if not re.search(r"op mode=4 .*result=00000000 size=17408", data) or slot.read_bytes() != before:
+        raise SystemExit("Continue failed to load an intact slot")
+    print("Save, overwrite, backup, reload and renderer counters passed.")
+    print("Check the local images for gameplay and visual correctness.")
+
+
+if __name__ == "__main__":
+    main()
