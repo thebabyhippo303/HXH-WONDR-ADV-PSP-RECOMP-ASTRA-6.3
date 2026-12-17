@@ -15,5 +15,4 @@ exec "$BIN" \
   --iso "$ISO" \
   --memstick "$WORK/memstick" \
   --log "$WORK/run.log" \
-  --timeout 7200 \
   "$@"

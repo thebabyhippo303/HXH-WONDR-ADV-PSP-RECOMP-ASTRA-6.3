@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <iconv.h>
 #include "host.h"
 #include "audio.h"
 
@@ -47,6 +48,20 @@ static void parse_route(HostMachine* m, const char* spec) {
   }
 }
 
+static int parse_nickname(HostMachine* m, const char* text) {
+  iconv_t converter = iconv_open("UTF-16LE", "UTF-8");
+  if (converter == (iconv_t)-1) return 0;
+  size_t left = strlen(text), remaining = sizeof(m->nickname) - 2;
+  char* in = (char*)text;
+  char* out = (char*)m->nickname;
+  size_t rc = iconv(converter, &in, &left, &out, &remaining);
+  iconv_close(converter);
+  if (rc == (size_t)-1 || left || !m->nickname[0]) return 0;
+  for (int i = 0; i < 8 && m->nickname[i]; ++i)
+    if (m->nickname[i] < 32 || m->nickname[i] == 127) return 0;
+  return 1;
+}
+
 int main(int argc, char** argv) {
   static HostMachine M;
   HostMachine* m = &M;
@@ -55,7 +70,7 @@ int main(int argc, char** argv) {
   const char* memstick = "memstick";
   const char* log_path = "host.log";
   const char* route = NULL;
-  const char* decdir = "../decrypted";
+  const char* nickname = "Nimbus";
   machine_init(m);
 
   for (int i = 1; i < argc; i++) {
@@ -77,7 +92,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--frames") && i + 1 < argc) m->max_frames = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--timeout") && i + 1 < argc) m->timeout_sec = atof(argv[++i]);
     else if (!strcmp(argv[i], "--route") && i + 1 < argc) route = argv[++i];
-    else if (!strcmp(argv[i], "--decrypted") && i + 1 < argc) decdir = argv[++i];
+    else if (!strcmp(argv[i], "--nickname") && i + 1 < argc) nickname = argv[++i];
     else if (!strcmp(argv[i], "--shots") && i + 1 < argc) {
       char buf[1024]; strncpy(buf, argv[++i], sizeof buf - 1); buf[sizeof buf - 1] = 0;
       for (char* t = strtok(buf, ","); t && m->shot_n < 64; t = strtok(NULL, ",")) m->shot_frames[m->shot_n++] = strtoull(t, NULL, 10);
@@ -85,7 +100,14 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--shot-dir") && i + 1 < argc) m->shot_dir = argv[++i];
   }
   snprintf(m->memstick_root, sizeof m->memstick_root, "%s", memstick);
-  snprintf(m->decdir, sizeof m->decdir, "%s", decdir);
+  if (!parse_nickname(m, nickname)) {
+    fprintf(stderr, "Use 1 to 8 UTF-16 units for the player name.\n");
+    return 2;
+  }
+  if (strlen(memstick) >= 400) {
+    fprintf(stderr, "Save root path too long.\n");
+    return 2;
+  }
   m->logf = fopen(log_path, "w");
   if (!m->logf) m->logf = stderr;
   if (route) parse_route(m, route);

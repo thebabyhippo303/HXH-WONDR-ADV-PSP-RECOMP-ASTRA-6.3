@@ -84,7 +84,7 @@ typedef struct HostMachine {
   HashiPspHostFs* hostfs;
   HashiPspIo* io;
   char memstick_root[512];
-  char decdir[512];
+  uint16_t nickname[9]; // up to eight UTF-16 code units plus terminator
 
   // threads
   HostThread th[HOST_MAX_THREADS];

@@ -2,7 +2,7 @@
 
 A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates your executable to C. This host links the resulting object with [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) and [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence). You supply your own disc. No game assets or translated game code are distributed here.
 
-**Verified so far** — boot, title, New Game, a 17,408-byte save write, Chapter 1 selection, the first forest, movement and jumping. The host produces music and effect PCM. The initial checks used a null audio device. Full progression, saves across restarts, movies and multiplayer are unverified. Some imported services remain partial.
+**Verified so far** — boot, title, New Game, save and Continue across launches, Chapter 1 selection, the first forest, jumping up ledges and dashing. The host produces music and effect PCM. The initial checks used a null audio device. Full progression, movies and multiplayer are unverified. Some imported services remain partial.
 
 ## Build and play
 
@@ -33,7 +33,9 @@ Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You ma
 | HUD / resolution / fullscreen | F1 / F2 / F11 |
 | Quit | Escape |
 
-For a first run press X at the autosave notice, Enter at the title, then Up and X for NEW GAME. The nickname currently defaults to Nimbus. Use Left and X for **はい** (Yes) at the confirmation prompts. Select Story Mode, then Chapter 01. X advances dialogue.
+For a first run press X at the autosave notice, Enter at the title, then Up and X for NEW GAME. The nickname defaults to Nimbus. Pass `--nickname Astra` to set it (up to eight UTF-16 units). Use Left and X for **はい** (Yes) at the confirmation prompts. Select Story Mode, then Chapter 01. X advances dialogue.
+
+The default save is in `work/memstick/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN`. Save writes use a same-directory temporary file and atomic rename. On filesystems with hard links, an overwrite keeps the last same-sized file beside it as `DATA.BIN.bak`. Stop the game before restoring a backup.
 
 ## Timed development
 
@@ -43,6 +45,8 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+10 min** — Reached the Japanese title screen. Implemented fixed pools, extended stacks, blocking mailbox receive, mutex callbacks and Audio Output2 timing.
 - **T+15 min** — Verified NEW GAME selection, nickname flow, 1,024-frame ATRAC3 packet decoding and nonzero stereo output.
 - **T+20 min** — Enabled the renderer's live display-list semantics, fixing invalid GE addresses in the first 3D area. Verified running and jumping. One scripted 8,500-field run recorded 8,500 submitted frames, 8,499 readbacks, zero rejected submissions, zero unsupported GE records, zero memory faults and zero list errors. These are diagnostic counts, not a gameplay frame rate.
+- **T+24 min** — A fresh checkout of 0086cc8 built from the ISO using prebuilt dependencies and reproduced the original ELF and compiled object hashes. Continue loaded the 17,408-byte save into Story Mode.
+- **T+28 min** — Verified a Japanese nickname in the written data, overwrote a test slot, compared its backup byte-for-byte to the previous file and reloaded into Chapter 01 in a new process.
 
 ## License and credits
 

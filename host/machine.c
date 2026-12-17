@@ -25,8 +25,8 @@ void machine_log(HostMachine* m, const char* fmt, ...) {
   if (m->logf) { fprintf(m->logf, "[%7llu] ", (unsigned long long)(wall_ms() - m->start_wall_ms)); }
   va_start(ap, fmt);
   if (m->logf) { vfprintf(m->logf, fmt, ap); fflush(m->logf); }
-  if (m->verbose) { va_start(ap, fmt); vfprintf(stderr, fmt, ap); va_end(ap); }
   va_end(ap);
+  if (m->verbose && m->logf != stderr) { va_start(ap, fmt); vfprintf(stderr, fmt, ap); va_end(ap); }
 }
 
 void machine_fatal(HostMachine* m, const char* fmt, ...) {
@@ -76,14 +76,19 @@ int machine_load_elf(HostMachine* m, const char* path) {
   FILE* f = fopen(path, "rb");
   if (!f) { machine_fatal(m, "cannot open %s", path); return -1; }
   fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-  uint8_t* d = malloc(sz);
+  if (sz < 52 || sz > (64L << 20)) { fclose(f); return -1; }
+  uint8_t* d = malloc((size_t)sz);
+  if (!d) { fclose(f); return -1; }
   if (fread(d, 1, sz, f) != (size_t)sz) { fclose(f); free(d); return -1; }
   fclose(f);
-  if (memcmp(d, "\x7f" "ELF", 4) != 0) { free(d); return -1; }
+  if (memcmp(d, "\x7f" "ELF\1\1\1", 7) || d[16] != 2 || d[17] || d[18] != 8 || d[19]) { free(d); return -1; }
   uint32_t phoff = *(const uint32_t*)(d + 28);
   uint16_t phentsize = *(const uint16_t*)(d + 42);
   uint16_t phnum = *(const uint16_t*)(d + 44);
   uint32_t entry = *(const uint32_t*)(d + 24);
+  if (entry != m->prog->entry_point || !phnum || phentsize < 32 || (phoff|phentsize) & 3 ||
+      (uint64_t)phoff + (uint64_t)phnum * phentsize > (uint64_t)sz) { free(d); return -1; }
+  unsigned loaded = 0;
   machine_log(m, "ELF %s entry=%08x phnum=%u\n", path, entry, phnum);
   for (int i = 0; i < phnum; i++) {
     const uint8_t* ph = d + phoff + i * phentsize;
@@ -93,7 +98,8 @@ int machine_load_elf(HostMachine* m, const char* path) {
     uint32_t filesz = *(const uint32_t*)(ph + 16);
     uint32_t memsz = *(const uint32_t*)(ph + 20);
     if (type != 1) continue;
-    if ((vaddr & 0x3FFFFFFFu) < 0x08000000u || (vaddr & 0x3FFFFFFFu) + memsz > 0x0A000000u) { machine_fatal(m, "segment outside RAM v=%08x m=%x", vaddr, memsz); free(d); return -1; }
+    loaded++;
+    if (vaddr < 0x08000000u || vaddr >= 0x0a000000u || memsz > 0x0a000000u-vaddr) { machine_fatal(m, "segment outside RAM v=%08x m=%x", vaddr, memsz); free(d); return -1; }
     uint8_t* dst = m->fastmem + (vaddr & 0x3FFFFFFFu);
     if (off > sz || filesz > (uint64_t)sz-off || filesz > memsz) { free(d); return -1; }
     uint32_t end = (vaddr & 0x3fffffffu) + memsz;
@@ -103,7 +109,7 @@ int machine_load_elf(HostMachine* m, const char* path) {
     machine_log(m, "  LOAD v=%08x off=%x filesz=%x memsz=%x\n", vaddr, off, filesz, memsz);
   }
   free(d);
-  return 0;
+  return loaded ? 0 : -1;
 }
 
 /* ---------------- hashi hashi_psp_io glue ---------------- */
@@ -121,7 +127,7 @@ static void io_write_stdio(void* user, int fd, const void* data, size_t n) {
 void machine_open_io(HostMachine* m, const char* iso_path) {
   char err[256] = {0};
   m->disc = hashi_psp_disc_file_open(iso_path, err, sizeof err);
-  if (!m->disc) machine_fatal(m, "cannot open ISO %s: %s", iso_path, err);
+  if (!m->disc) { machine_fatal(m, "cannot open ISO %s: %s", iso_path, err); return; }
   char msbase[400]; snprintf(msbase, sizeof msbase, "%s", m->memstick_root[0] ? m->memstick_root : "memstick");
   snprintf(m->memstick_root, sizeof m->memstick_root, "%s/memstick", msbase);
   mkdir(msbase, 0775);

@@ -7,6 +7,9 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <sys/statvfs.h>
 #include "host.h"
 #include "hle_table.h"
 #include "sas.h"
@@ -130,44 +133,8 @@ static int gstack_take(uint32_t size, uint32_t* addr) {
   return 0;
 }
 
-/* ---------------- redirected decrypted inputs (unused by the earlier port: plain BOOT.BIN, no INSDIR PGD) ---------------- */
-#define REDIR_FD_BASE 100
-typedef struct RedirFile { int used; FILE* f; uint64_t size; char path[256]; } RedirFile;
-static RedirFile g_redir[16];
-static const char* redir_match(const char* p) {
-  if (!strstr(p, "/INSDIR/")) return NULL;
-  if (strstr(p, "0012.BIN")) return "0012.dec";
-  if (strstr(p, "0007.BIN")) return "0007.dec";
-  return NULL;
-}
-static int redir_open(HostMachine* m, const char* p) {
-  const char* dec = redir_match(p);
-  if (!dec) return -1;
-  for (int i = 0; i < 16; i++) if (!g_redir[i].used) {
-    char full[800]; snprintf(full, sizeof full, "%s/%s", m->decdir, dec);
-    FILE* f = fopen(full, "rb");
-    if (!f) { machine_log(m, "[io] redirected open failed: %s\n", full); return -2; }
-    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-    g_redir[i].used = 1; g_redir[i].f = f; g_redir[i].size = (uint64_t)sz;
-    strncpy(g_redir[i].path, p, 255);
-    machine_log(m, "[io] redirected '%s' -> %s (%llu bytes) fd=%d\n", p, full, (unsigned long long)sz, REDIR_FD_BASE + i);
-    return REDIR_FD_BASE + i;
-  }
-  return -2;
-}
-static RedirFile* redir_get(int fd) {
-  if (fd < REDIR_FD_BASE || fd >= REDIR_FD_BASE + 16) return NULL;
-  RedirFile* r = &g_redir[fd - REDIR_FD_BASE];
-  return r->used ? r : NULL;
-}
-static void redir_close_fd(int fd) {
-  RedirFile* r = redir_get(fd);
-  if (r) { fclose(r->f); memset(r, 0, sizeof *r); }
-}
-
 static int32_t io_open_p(HostMachine* m, const char* p, uint32_t flags, uint32_t mode) {
   char tmp[512]; strncpy(tmp, p, sizeof tmp - 1); tmp[sizeof tmp - 1] = 0; norm_path(tmp);
-  { const char* dec = redir_match(tmp); if (dec) return redir_open(m, tmp); }
   int32_t fd = hashi_psp_io_open(m->io, tmp, flags, mode, NULL);
   if (fd < 0) {
     // try uppercase path portion (ISO9660)
@@ -188,10 +155,95 @@ static int async_ready(int fd) { return fd >= 0 && fd < 128 && async_done[fd]; }
 typedef struct SavState { int status, polls, updates; uint32_t params, mode; } SavState;
 static SavState sav_state;
 static int osk_status, osk_polls, osk_updates; static uint32_t osk_params;
-static void sav_mkdirs(const char* path) {
-  char tmp[600]; snprintf(tmp, sizeof tmp, "%s", path);
-  for (char* q = tmp + 1; *q; q++) if (*q == '/') { *q = 0; mkdir(tmp, 0775); *q = '/'; }
-  mkdir(tmp, 0775);
+static int ram_span(uint32_t a, uint32_t size) {
+  a &= NIMBUS_PSP_ADDR_MASK;
+  return a >= 0x08000000u && a < 0x0a000000u && size <= 0x0a000000u-a;
+}
+
+static int sav_name(const char* name) {
+  return *name && name[0] != '.' &&
+         name[strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.")] == '\0';
+}
+
+static int sav_slot(HostMachine* m, const char* game, const char* name, int create) {
+  if (strcmp(game, "NPJH50624") || !sav_name(name)) return -1;
+  char folder[48];
+  snprintf(folder, sizeof folder, "%s%s", game, name);
+  int d = open(m->memstick_root, O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+  const char* parts[] = {"SAVEDATA", folder};
+  for (unsigned i = 0; i != 2 && d >= 0; ++i) {
+    if (create && mkdirat(d, parts[i], 0700) && errno != EEXIST) { close(d); return -1; }
+    int next = openat(d, parts[i], O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    close(d);
+    d = next;
+  }
+  return d;
+}
+
+/* Finish the new file before swapping it into place. On filesystems with
+ * hard links, keep the preceding complete save as DATA.BIN.bak. */
+static int sav_commit(int dir, const char* file, const uint8_t* data, size_t size) {
+  char temp[64], backup[64], old[64];
+  snprintf(temp, sizeof temp, ".pending-%ld", (long)getpid());
+  snprintf(backup, sizeof backup, "%s.bak", file);
+  snprintf(old, sizeof old, ".previous-%ld", (long)getpid());
+  int fd = openat(dir, temp, O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC, 0600);
+  if (fd < 0) return -1;
+  size_t n = 0;
+  while (n < size) {
+    ssize_t w = write(fd, data+n, size-n);
+    if (w < 0 && errno == EINTR) continue;
+    if (w <= 0) break;
+    n += (size_t)w;
+  }
+  int ok = n == size && fsync(fd) == 0;
+  if (close(fd)) ok = 0;
+  struct stat st;
+  if (ok && !fstatat(dir, file, &st, AT_SYMLINK_NOFOLLOW)) {
+    if (!S_ISREG(st.st_mode)) ok = 0;
+    else if (st.st_size == (off_t)size && !linkat(dir, file, dir, old, 0)) {
+      if (renameat(dir, old, dir, backup)) unlinkat(dir, old, 0);
+    }
+  }
+  if (!ok || renameat(dir, temp, dir, file)) {
+    unlinkat(dir, temp, 0);
+    return -1;
+  }
+  fsync(dir);
+  return 0;
+}
+
+static void sav_size_kb(HostMachine* m, uint32_t dest, uint32_t kb) {
+  wr32(m, dest, kb);
+  char text[8] = {0};
+  snprintf(text, sizeof text, "%u %s", kb < 1024 ? kb : kb/1024, kb < 1024 ? "KB" : "MB");
+  memcpy(gptr(m, dest + 4), text, sizeof text);
+}
+
+static uint32_t sav_size(HostMachine* m, uint32_t params) {
+  uint32_t info = rd32(m, params + 0x5fc);
+  if (!ram_span(info, 60)) return 0x80110327u;
+  struct statvfs fs;
+  if (statvfs(m->memstick_root, &fs)) return 0x80110321u;
+  uint64_t blocks = ((uint64_t)fs.f_bavail * fs.f_frsize) >> 15;
+  if (blocks > 2048) blocks = 2048; // same 64 MiB cap as the virtual stick
+  uint64_t needed = 0;
+  for (unsigned group = 0; group < 2; ++group) {
+    uint32_t n = rd32(m, info + group * 4), entry = rd32(m, info + 8 + group * 4);
+    if (n > 64 || (n && !ram_span(entry, n*24))) return 0x80110327u;
+    for (unsigned i = 0; i < n; ++i, entry += 24) {
+      uint64_t bytes = rd32(m,entry) + ((uint64_t)rd32(m,entry+4) << 32);
+      if (bytes > (1ull << 32)) return 0x80110323u;
+      needed += (bytes + (group ? 0 : 16) + 32767) >> 15;
+    }
+  }
+  wr32(m, info + 16, 32768);
+  wr32(m, info + 20, (uint32_t)blocks);
+  sav_size_kb(m, info + 24, (uint32_t)blocks * 32);
+  uint32_t missing = needed > blocks ? (uint32_t)(needed-blocks) * 32 : 0;
+  sav_size_kb(m, info + 36, missing);
+  sav_size_kb(m, info + 48, missing); // replacing a slot still stages a full file
+  return 0;
 }
 static void sav_do_operation(HostMachine* m) {
   uint32_t p = sav_state.params, mode = sav_state.mode;
@@ -199,7 +251,6 @@ static void sav_do_operation(HostMachine* m) {
   char game[16], save[24], file[16];
   gstr(m, p + 0x3C, game, 13); gstr(m, p + 0x4C, save, 20); gstr(m, p + 0x64, file, 13);
   uint32_t dataBuf = rd32(m, p + 0x74), bufSize = rd32(m, p + 0x78), dataSize = rd32(m, p + 0x7C);
-  char dir[600], path[700];
   if (mode == 11) {
     /* LIST: enumerate save folders named <game><saveName> matching the saveName pattern. */
     uint32_t il = rd32(m, p + 0x5F4);
@@ -232,59 +283,55 @@ static void sav_do_operation(HostMachine* m) {
     machine_log(m, "[savedata] LIST game='%s' save='%s' -> done\n", game, save);
     return;
   }
-  snprintf(dir, sizeof dir, "%s/SAVEDATA/%s%s", m->memstick_root, game, save);
-  snprintf(path, sizeof path, "%s/%s", dir, file);
   uint32_t result = 0;
-  int is_list = (mode == 4 || mode == 5 || mode == 6);
-  int is_load = (mode == 0 || mode == 2);
-  int is_save = (mode == 1 || mode == 3 || mode == 5);
-  if (is_list && mode == 4) { /* LISTLOAD: pick first existing save from saveNameList */
-    uint32_t list = rd32(m, p + 0x60);
+  int loading = mode == 0 || mode == 2 || mode == 4;
+  int writing = mode == 1 || mode == 3 || mode == 5;
+  if (mode == 22) {
+    result = sav_size(m, p);
+  } else if (!sav_name(file) || strcmp(game, "NPJH50624")) {
+    result = loading ? 0x80110308u : 0x80110388u;
+  } else if (loading) {
+    int fd = -1;
+    uint32_t list = mode == 4 ? rd32(m,p+0x60) : 0;
+    for (int i = 0; i < (list ? 99 : 1); ++i) {
+      if (list) {
+        if (!ram_span(list + i*20, 20)) break;
+        gstr(m, list + i*20, save, 20);
+        if (!*save) break;
+      }
+      int dir = sav_slot(m, game, save, 0);
+      if (dir < 0) continue;
+      fd = openat(dir, file, O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+      close(dir);
+      if (fd >= 0) break;
+    }
+    if (fd < 0) result = 0x80110306u;
+    else {
+      struct stat st;
+      if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+          st.st_size > bufSize || (dataSize && st.st_size != dataSize) ||
+          !ram_span(dataBuf, (uint32_t)st.st_size) ||
+          read(fd, gptr(m, dataBuf), st.st_size) != st.st_size) {
+        result = 0x80110308u;
+      } else {
+        if (mode == 4) snprintf((char*)gptr(m,p+0x4c), 20, "%s", save);
+        wr32(m, p+0x7c, (uint32_t)st.st_size);
+      }
+      close(fd);
+    }
+  } else if (writing) {
+    if (!dataSize || dataSize > bufSize || !ram_span(dataBuf, dataSize)) result = 0x80110388u;
+    else {
+      int dir = sav_slot(m, game, save, 1);
+      if (dir < 0 || sav_commit(dir, file, gptr(m,dataBuf), dataSize)) result = 0x80110385u;
+      if (dir >= 0) close(dir);
+    }
+  } else if (mode == 9 || mode == 7 || mode == 10) {
+    int dir = sav_slot(m, game, save, 0);
+    if (dir < 0 || unlinkat(dir, file, 0)) result = 0x80110306u;
+    if (dir >= 0) close(dir);
+  } else {
     result = 0x80110306u;
-    if (list) {
-      for (int i = 0; i < 99; i++) {
-        char nm[24]; gstr(m, list + (uint32_t)i * 20u, nm, 20);
-        if (!nm[0]) break;
-        char tp[700]; snprintf(tp, sizeof tp, "%s/SAVEDATA/%s%s/%s", m->memstick_root, game, nm, file);
-        FILE* tf = fopen(tp, "rb");
-        if (tf) { fclose(tf); save[0] = 0; strncpy(save, nm, 23); snprintf(dir, sizeof dir, "%s/SAVEDATA/%s%s", m->memstick_root, game, save); snprintf(path, sizeof path, "%s/%s", dir, file); result = 0; break; }
-      }
-    }
-    if (result == 0) {
-      /* write chosen saveName back into param */
-      strncpy((char*)gptr(m, p + 0x4C), save, 19);
-      mode = sav_state.mode = 2; is_save = 0; is_load = 1;
-    } else { snprintf(path, sizeof path, "%s/%s", dir, file); is_load = 1; is_save = 0; }
-  }
-  if (is_list && mode == 5) { is_save = 1; is_load = 0; }
-  if (is_list && mode == 6) { is_save = 0; is_load = 0; result = 0x80110306u; }
-  if (is_load) {
-    if (!file[0]) result = 0x80110308u;
-    else {
-      FILE* f = fopen(path, "rb");
-      if (!f) result = 0x80110306u;
-      else {
-        fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-        uint32_t k = (uint32_t)sz; if (k > bufSize) k = bufSize;
-        if (k && dataBuf) { if (fread(gptr(m, dataBuf), 1, k, f) != k) result = 0x80110308u; }
-        wr32(m, p + 0x7C, k);
-        fclose(f);
-      }
-    }
-  } else if (is_save) {
-    if (!file[0] || dataSize > bufSize) result = 0x80110388u;
-    else {
-      sav_mkdirs(dir);
-      FILE* f = fopen(path, "wb");
-      if (!f) result = 0x80110385u;
-      else {
-        if (dataSize && dataBuf) fwrite(gptr(m, dataBuf), 1, dataSize, f);
-        fclose(f);
-        wr32(m, p + 0x7C, dataSize);
-      }
-    }
-  } else if (mode == 9 || mode == 7 || mode == 10) { // AUTODELETE/DELETE
-    remove(path); result = 0;
   }
   wr32(m, p + 0x1C, result);
   machine_log(m, "[savedata] op mode=%u game='%s' save='%s' file='%s' -> result=%08x size=%u\n", sav_state.mode, game, save, file, result, rd32(m, p + 0x7C));
@@ -1118,19 +1165,12 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
     RET(fd);
   }
   case H_sceIoClose: {
-    if (redir_get((int)A0)) { redir_close_fd((int)A0); RET(0); }
     int32_t r = hashi_psp_io_close(m->io, (int)A0);
     RET(r);
   }
   case H_sceIoRead: {
     uint32_t fd = A0, buf = A1, n = A2;
     if (n > 0x04000000u) RET(0x80010016);
-    RedirFile* rf = redir_get((int)fd);
-    if (rf) {
-      size_t got = fread(gptr(m, buf), 1, n, rf->f);
-      static int rdlog = 0; if (rdlog++ < 120) machine_log(m, "[io] redirect read fd=%u buf=%08x n=%u -> %zu\n", fd, buf, n, got);
-      RET((int64_t)got);
-    }
     int kind = hashi_psp_io_fd_kind(m->io, (int)fd);
     int64_t r = hashi_psp_io_read(m->io, (int)fd, gptr(m, buf), n, NULL);
     { static int rdlog2 = 0; if (rdlog2++ < 12) machine_log(m, "[io] read fd=%u kind=%d buf=%08x n=%u -> %lld\n", fd, kind, buf, n, (long long)r); }
@@ -1143,15 +1183,6 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
   }
   case H_sceIoLseek: {
     int64_t off = (int64_t)((uint64_t)A2 | ((uint64_t)A3 << 32));
-    RedirFile* rf0 = redir_get((int)A0);
-    if (rf0) {
-      int whence = (int)T0 == 0 ? SEEK_SET : ((int)T0 == 1 ? SEEK_CUR : SEEK_END);
-      int64_t pos = off < 0 ? (int64_t)(rf0->size + off) : off;
-      if (T0 == 1) pos = (int64_t)ftello(rf0->f) + off;
-      fseeko(rf0->f, pos, whence == SEEK_END ? SEEK_END : SEEK_SET);
-      int64_t rp = (int64_t)ftello(rf0->f);
-      RET64(rp);
-    }
     int64_t r = hashi_psp_io_lseek(m->io, (int)A0, off, (int)T0);
     machine_log(m, "[io] lseek ra=%08x args=%08x,%08x,%08x,%08x kind=%d off=%lld whence=%u -> %lld\n", c->r[31], A0, A1, A2, A3, hashi_psp_io_fd_kind(m->io, (int)A0), (long long)off, T0, (long long)r);
     RET64(r);
@@ -1208,9 +1239,7 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
   case H_sceIoReadAsync: {
     uint32_t fd = A0, buf = A1, n = A2;
     int64_t r;
-    RedirFile* rf = redir_get((int)fd);
-    if (rf) r = (int64_t)fread(gptr(m, buf), 1, n, rf->f);
-    else r = hashi_psp_io_read(m->io, (int)fd, gptr(m, buf), n, NULL);
+    r = hashi_psp_io_read(m->io, (int)fd, gptr(m, buf), n, NULL);
     { static int rdlog3 = 0; if (rdlog3++ < 60) machine_log(m, "[io] read-async fd=%u buf=%08x n=%u -> %lld\n", fd, buf, n, (long long)r); }
     if (fd < 128) { async_done[fd] = 1; async_cmd[fd] = 3; async_res[fd] = r; }
     RET(0);
@@ -1218,13 +1247,7 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
   case H_sceIoLseekAsync: {
     uint32_t fd = A0;
     int64_t off = (int64_t)((uint64_t)A2 | ((uint64_t)A3 << 32));
-    RedirFile* rf1 = redir_get((int)fd);
-    int64_t r;
-    if (rf1) {
-      int whence = (int)T0 == 0 ? SEEK_SET : ((int)T0 == 1 ? SEEK_CUR : SEEK_END);
-      fseeko(rf1->f, off, whence);
-      r = (int64_t)ftello(rf1->f);
-    } else r = hashi_psp_io_lseek(m->io, (int)fd, off, (int)T0);
+    int64_t r = hashi_psp_io_lseek(m->io, (int)fd, off, (int)T0);
     if (m->hle_trace) machine_log(m, "[io] lseek-async fd=%u off=%lld whence=%u -> %lld\n", fd, (long long)off, T0, (long long)r);
     if (fd < 128) { async_done[fd] = 1; async_cmd[fd] = 5; async_res[fd] = r; }
     RET(0);
@@ -1232,8 +1255,7 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
   case H_sceIoCloseAsync: {
     uint32_t fd = A0;
     int32_t r;
-    if (redir_get((int)fd)) { redir_close_fd((int)fd); r = 0; }
-    else r = hashi_psp_io_close(m->io, (int)fd);
+    r = hashi_psp_io_close(m->io, (int)fd);
     if (fd < 128) { async_done[fd] = 1; async_cmd[fd] = 2; async_res[fd] = r; }
     RET(0);
   }
@@ -1244,16 +1266,14 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
     if (cmd == 0x04100001u) {
       // PGD DRM check: only PGD magic disc files pass; everything else returns EINVAL.
       res = 0x80010016;
-      const char* p = NULL;
-      if (redir_get((int)fd)) { res = 0; p = g_redir[fd - REDIR_FD_BASE].path; }
-      else p = hashi_psp_io_fd_path(m->io, (int)fd);
+      const char* p = hashi_psp_io_fd_path(m->io, (int)fd);
       HashiPspDiscEntry de;
       if (p && hashi_psp_disc_resolve(m->disc, p, &de) == 0 && !de.is_dir) {
         uint8_t head[16]; int ok = 0;
         if (m->disc->read(m->disc->user, (uint64_t)de.lbn * 2048, head, 16) && head[0] == 0 && head[1] == 'P' && head[2] == 'G' && head[3] == 'D') ok = 1;
         if (ok) res = 0;
       }
-      machine_log(m, "[io] ioctl 0x04100001 fd=%u path=%s indata=%08x %08x %08x %08x -> %llx\n", fd, p ? p : "?", A2?rd32(m,A2):0, A2?rd32(m,A2+4):0, A2?rd32(m,A2+8):0, A2?rd32(m,A2+12):0, (unsigned long long)res);
+      if (m->hle_trace) machine_log(m, "[io] ioctl 0x04100001 fd=%u -> %llx\n", fd, (unsigned long long)res);
     }
     if (fd < 128) { async_done[fd] = 1; async_cmd[fd] = 6; async_res[fd] = res; }
     RET(0);
@@ -1743,22 +1763,24 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
       osk_updates++;
       if (osk_updates >= 2) {
         uint32_t cnt = rd32(m, osk_params + 0x30), dat = rd32(m, osk_params + 0x34);
-        const char* name = "Nimbus";
-        uint32_t n = (uint32_t)strlen(name);
         for (uint32_t i = 0; i < cnt && i < 16; i++) {
           uint32_t e = dat + i * 0x34;
           uint32_t outlen = rd32(m, e + 0x24), out = rd32(m, e + 0x28), limit = rd32(m, e + 0x30);
-          uint32_t maxc = outlen ? outlen : limit;
-          if (maxc > 128) maxc = 128;
-          if (out && maxc > 0) {
-            uint32_t k = n; if (k > maxc - 1) k = maxc - 1;
-            for (uint32_t j = 0; j <= k; j++) { uint16_t ch = j < k ? (uint16_t)(uint8_t)name[j] : 0; wr16(m, out + j * 2, ch); }
-            wr32(m, e + 0x24, k);
+          if (out && outlen) {
+            uint32_t maxc = outlen - 1;
+            if (limit && limit < maxc) maxc = limit;
+            uint32_t k = 0;
+            while (k < maxc && m->nickname[k]) {
+              if (k + 1 == maxc && (m->nickname[k] & 0xfc00u) == 0xd800u) break;
+              wr16(m, out + k * 2, m->nickname[k]);
+              k++;
+            }
+            wr16(m, out + k * 2, 0);
           }
           wr32(m, e + 0x2c, 2); // RESULT_CHANGED
         }
         wr32(m, osk_params + 0x1c, 0);
-        machine_log(m, "[osk] completed with name '%s'\n", name);
+        machine_log(m, "[osk] nickname entered\n");
         osk_status = 3;
       }
     }
