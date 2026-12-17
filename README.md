@@ -9,3 +9,12 @@ A timed native Linux port of the Japanese PSP game using [Nimbus Lifter Kit 07](
 - **T+0 min** — Work started. The goal is a source-only port with a reproducible build, a graphical launcher and verified playable action. No gameplay claim yet.
 
 Bring your own game disc image. The disc, extracted executable, generated translation, game assets, saves and credentials stay outside this repository.
+- **T+3 min** — Verified the supplied NPJH-50624 disc, extracted its executable locally and built a native object with the unmodified Kit 07 PSP target. The lift reported 11,743 functions, 610,912 instructions and 238 imports. Runtime work follows.
+
+## Check your disc
+
+Run `python3 scripts/check_disc.py /path/to/game.iso` before building. It checks the volume size, disc ID and key file extents without writing to the image.
+
+## License
+
+Port source is distributed under GPL-3.0-or-later, following the Nimbus reference ports. External tools and game content retain their own terms.
