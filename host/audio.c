@@ -104,7 +104,7 @@ static void* audio_thread_main(void* arg) {
     }
     free(heapbuf);
   }
-  if (pcm) { snd_pcm_drain(pcm); snd_pcm_close(pcm); a->pcm = NULL; }
+  if (pcm) { snd_pcm_drop(pcm); snd_pcm_close(pcm); a->pcm = NULL; }
   return NULL;
 }
 
@@ -114,20 +114,23 @@ void audio_init(HostMachine* m) {
   memset(a, 0, sizeof *a);
   a->m = m;
   a->inited = 1;
-  a->noAudio = m->no_audio || getenv("HXH_AUDIO") == NULL ? m->no_audio : 0;
+  a->noAudio = m->no_audio;
   if (getenv("HXH_AUDIO") && !strcmp(getenv("HXH_AUDIO"), "0")) a->noAudio = 1;
   for (int i = 0; i < AUDIO_CHANNELS_MAX; i++) {
     a->ch[i].volL = a->ch[i].volR = 0x8000;
     a->ch[i].format = 1;
   }
+  if (a->noAudio) {
+    machine_log(m, "[audio] muted, device disabled\n");
+    return;
+  }
   a->ring = calloc((size_t)AUDIO_RING_FRAMES * 2, sizeof(int16_t));
+  if (!a->ring) { machine_log(m, "[audio] ring allocation failed\n"); return; }
   pthread_mutex_init(&a->lock, NULL);
   pthread_cond_init(&a->cond, NULL);
   a->threadRunning = 1;
   a->enabled = 1;
-  if (pthread_create(&a->thread, NULL, audio_thread_main, a) == 0) {
-    pthread_detach(a->thread);
-  } else {
+  if (pthread_create(&a->thread, NULL, audio_thread_main, a) != 0) {
     a->enabled = 0;
     a->threadRunning = 0;
   }
@@ -136,12 +139,20 @@ void audio_init(HostMachine* m) {
 void audio_shutdown(HostMachine* m) {
   (void)m;
   AudioState* a = &g_audio;
-  if (!a->inited || !a->threadRunning) return;
-  pthread_mutex_lock(&a->lock);
-  a->threadRunning = 0;
-  pthread_cond_broadcast(&a->cond);
-  pthread_mutex_unlock(&a->lock);
-  /* detached thread notices and exits; process is exiting anyway */
+  if (!a->inited) return;
+  if (a->threadRunning) {
+    pthread_mutex_lock(&a->lock);
+    a->threadRunning = 0;
+    pthread_cond_broadcast(&a->cond);
+    pthread_mutex_unlock(&a->lock);
+    pthread_join(a->thread, NULL);
+  }
+  if (a->ring) {
+    pthread_mutex_destroy(&a->lock);
+    pthread_cond_destroy(&a->cond);
+    free(a->ring);
+    a->ring = NULL;
+  }
   a->inited = 0;
 }
 

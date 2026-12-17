@@ -6,16 +6,17 @@ A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nim
 
 ## Build and play
 
-Use a Linux x86-64 desktop with X11 or XWayland, Vulkan drivers, Git, Clang 20, make, CMake, Ninja, Python 3, curl, 7-Zip, Xvfb and xauth. Install development headers for X11, PNG, ALSA and FFmpeg (libavcodec, libavutil and libswresample). Eye of Providence has its own build dependencies.
+For the graphical launcher install Python 3 with PyGObject and GTK 3 (on Ubuntu, `python3-gi gir1.2-gtk-3.0`). Use a Linux x86-64 desktop with X11 or XWayland, Vulkan drivers, Git, Clang 20, make, CMake, Ninja, Python 3, curl, 7-Zip, Xvfb and xauth. Install development headers for X11, PNG, ALSA and FFmpeg (libavcodec, libavutil and libswresample). Eye of Providence has its own build dependencies.
 
 ```sh
 git clone https://github.com/thebabyhippo303/HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3.git
 cd HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3
-scripts/build_all.sh "/path/to/Wonder Adventure.iso"
-scripts/run.sh "/path/to/Wonder Adventure.iso"
+scripts/launcher.sh "/path/to/Wonder Adventure.zip"
 ```
 
-You can pass a ZIP containing the original ISO to both commands. The importer reads one ISO member, checks its full SHA-256 and stages it as `work/disc.iso`. It leaves existing discs alone. `scripts/check_disc.py` checks the volume size, UMD ID, encrypted EBOOT digest and file extents. The runner verifies the prepared ELF on every launch. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to the built public v0.1.0 tree and `HASHI_LIB` to a built checkout.
+Choose your disc with **Browse**, click **Build** once, then **Play**. The cover is read directly from the local disc. You can adjust the nickname, sound, window, fullscreen, internal resolution and HUD before launching. Your selections persist under `work/`. **Controls** shows the keyboard layout.
+
+For command-line use, run `scripts/build_all.sh "/path/to/game.iso"` once and `scripts/run.sh "/path/to/game.iso"` to play. You can pass a ZIP containing the original ISO to either command. The importer reads one ISO member, checks its full SHA-256 and stages it as `work/disc.iso`. It leaves existing discs alone. `scripts/check_disc.py` checks the volume size, UMD ID, encrypted EBOOT digest and file extents. The runner verifies the prepared ELF on every launch. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to the built public v0.1.0 tree and `HASHI_LIB` to a built checkout.
 
 Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You may set `PPSSPP` to an existing AppRun or `HXH_ELF` to an already prepared, matching NPJH-50624 ELF. The executable is fixed-address. The native game runs without PPSSPP. Rebuild with `scripts/build_all.sh ISO --force`.
 
@@ -33,7 +34,7 @@ Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You ma
 | HUD / resolution / fullscreen | F1 / F2 / F11 |
 | Quit | Escape |
 
-For a first run press X at the autosave notice, Enter at the title, then Up and X for NEW GAME. The nickname defaults to Nimbus. Pass `--nickname Astra` to set it (up to eight UTF-16 units). Use Left and X for **はい** (Yes) at the confirmation prompts. Select Story Mode, then Chapter 01. X advances dialogue.
+For a first run press X at the autosave notice, Enter at the title, then Up and X for NEW GAME. The nickname defaults to Nimbus. Pass `--nickname Astra` to set it (up to eight UTF-16 units). Use Left and X for **はい** (Yes) at the confirmation prompts. Select Story Mode, then Chapter 01. X advances dialogue. Hold E while moving to dash. In the fishing-rod tutorial, Down equips the rod, S lets you aim with I/J/K/L, and S casts.
 
 The default save is in `work/memstick/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN`. Save writes use a same-directory temporary file and atomic rename. On filesystems with hard links, an overwrite keeps the last same-sized file beside it as `DATA.BIN.bak`. Stop the game before restoring a backup.
 
@@ -53,6 +54,7 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+28 min** — Verified a Japanese nickname in the written data, overwrote a test slot, compared its backup byte-for-byte to the previous file and reloaded into Chapter 01 in a new process.
 - **T+30 min** — Cleared the running-jump lesson and reached the fishing-rod explanation. The 9,100-field replay and both save checks passed at T+31 min.
 - **T+33 min** — Imported the original ZIP, confirmed the resulting ISO was byte-identical and rebuilt the host. A truncated test copy was rejected.
+- **T+40 min** — Built and launched through the GTK interface. Verified the keyboard and changing between fullscreen and windowed mode on a separate X11 display. F2 stepped through all six internal resolutions on the title screen.
 
 ## License and credits
 

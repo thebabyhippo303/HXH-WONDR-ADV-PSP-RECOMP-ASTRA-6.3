@@ -154,8 +154,9 @@ done:
   machine_log(m, "== exit code=%d fields=%llu frames_drawn=%llu submitted=%llu refused=%llu ==\n",
               m->stop_code, (unsigned long long)m->fields,
               (unsigned long long)pic, (unsigned long long)sub, (unsigned long long)ref); }
-  if (m->logf) { fclose(m->logf); m->logf = NULL; }
   audio_shutdown(m);
+  if (m->logf && m->logf != stderr) fclose(m->logf);
+  m->logf = NULL;
   ge_shutdown(m);
   if (m->io) hashi_psp_io_destroy(m->io);
   if (m->hostfs) hashi_psp_hostfs_destroy(m->hostfs);
