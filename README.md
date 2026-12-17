@@ -1,27 +1,49 @@
 # Hunter × Hunter: Wonder Adventure · PSP to Linux
 
-A timed native Linux port of the Japanese PSP game using [Nimbus Lifter Kit 07](https://github.com/thebabyhippo303/Nimbus-Lifter), [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) and [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence).
+A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates your executable to C. This host links the resulting object with [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) and [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence). You supply your own disc. No game assets or translated game code are distributed here.
 
-**Clock started 2026-12-17 at 12:02:29 UTC.** The comparison milestone is 200 minutes, the recorded time for [Ultimate Ninja Impact](https://github.com/thebabyhippo303/UNI-PSP-RECOMP-DEEPSEEK1217).
+**Verified so far** — boot, title, New Game, a 17,408-byte save write, Chapter 1 selection, the first forest, movement and jumping. The host produces music and effect PCM. The initial checks used a null audio device. Full progression, saves across restarts, movies and multiplayer are unverified. Some imported services remain partial.
 
-## Progress
+## Build and play
 
-- **T+0 min** — Work started. The goal is a source-only port with a reproducible build, a graphical launcher and verified playable action. No gameplay claim yet.
+Use a Linux x86-64 desktop with X11 or XWayland, Vulkan drivers, Git, Clang 20, make, CMake, Ninja, Python 3, curl, 7-Zip, Xvfb and xauth. Install development headers for X11, PNG, ALSA and FFmpeg (libavcodec, libavutil and libswresample). Eye of Providence has its own build dependencies.
 
-Bring your own game disc image. The disc, extracted executable, generated translation, game assets, saves and credentials stay outside this repository.
-- **T+3 min** — Verified the supplied NPJH-50624 disc, extracted its executable locally and built a native object with the unmodified Kit 07 PSP target. The lift reported 11,743 functions, 610,912 instructions and 238 imports. Runtime work follows.
+```sh
+git clone https://github.com/thebabyhippo303/HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3.git
+cd HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3
+scripts/build_all.sh "/path/to/Wonder Adventure.iso"
+scripts/run.sh "/path/to/Wonder Adventure.iso"
+```
 
-## Check your disc
+Extract a ZIP first. `scripts/check_disc.py` checks the volume size, UMD ID and file extents. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to the built public v0.1.0 tree and `HASHI_LIB` to a built checkout.
 
-Run `python3 scripts/check_disc.py /path/to/game.iso` before building. It checks the volume size, disc ID and key file extents without writing to the image.
+Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You may set `PPSSPP` to an existing AppRun or `HXH_ELF` to an already prepared, matching NPJH-50624 ELF. The executable is fixed-address. The native game runs without PPSSPP. Rebuild with `scripts/build_all.sh ISO --force`.
 
-## License
+## Keyboard
 
-Port source is distributed under GPL-3.0-or-later, following the Nimbus reference ports. External tools and game content retain their own terms.
+| Action | Keys |
+|---|---|
+| Move using the analog stick | I J K L |
+| D-pad | Arrow keys |
+| Circle · confirm | X |
+| Cross · jump/back | Z or Space |
+| Square / Triangle | A / S |
+| L / R | Q / E |
+| Start / Select | Enter / Backspace |
+| HUD / resolution / fullscreen | F1 / F2 / F11 |
+| Quit | Escape |
 
-## Native host
+For a first run press X at the autosave notice, Enter at the title, then Up and X for NEW GAME. The nickname currently defaults to Nimbus. Use Left and X for **はい** (Yes) at the confirmation prompts. Select Story Mode, then Chapter 01. X advances dialogue.
 
-- **T+10 min** — Reached the Japanese title screen with original disc data. A 2,250-field diagnostic submitted 2,250 frames, with zero rejected submissions and zero GE memory faults. This is a boot result. Gameplay and sound are still being checked.
+## Timed development
 
-The host uses a Kit 07 object built locally from NPJH-50624. It implements the PSP services used at boot, including fixed pools, extended stacks, blocking mailbox receive, lightweight mutex callbacks and Audio Output2 timing. See [source credits](PROVENANCE.md).
-- **T+15 min** — Verified controller-driven NEW GAME selection and the nickname prompt. The audio path now decodes the disc's ATRAC3 packets through FFmpeg (1,024 frames per packet) and produces nonzero stereo PCM on the Output2 channel. Tested with an ALSA null sink. This verifies PCM production, not listening quality.
+Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes, the recorded time for [Ultimate Ninja Impact](https://github.com/thebabyhippo303/UNI-PSP-RECOMP-DEEPSEEK1217).
+
+- **T+3 min** — Verified the supplied Japanese disc and compiled the static lift. Kit 07 reported 11,743 functions, 610,912 instructions and 238 imports.
+- **T+10 min** — Reached the Japanese title screen. Implemented fixed pools, extended stacks, blocking mailbox receive, mutex callbacks and Audio Output2 timing.
+- **T+15 min** — Verified NEW GAME selection, nickname flow, 1,024-frame ATRAC3 packet decoding and nonzero stereo output.
+- **T+20 min** — Enabled the renderer's live display-list semantics, fixing invalid GE addresses in the first 3D area. Verified running and jumping. One scripted 8,500-field run recorded 8,500 submitted frames, 8,499 readbacks, zero rejected submissions, zero unsupported GE records, zero memory faults and zero list errors. These are diagnostic counts, not a gameplay frame rate.
+
+## License and credits
+
+Host, scripts and tools are GPL-3.0-or-later, following the Nimbus reference ports. See [provenance](PROVENANCE.md). External software and game content retain their respective terms.

@@ -39,3 +39,6 @@ __pycache__/
 /tools/eye-of-providence/
 /tools/*.path
 /host/hle_table.h
+/tools/ppsspp/
+/tools/nimbus-lifter-07/
+/tools/ffmpeg-dev/

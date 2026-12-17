@@ -20,6 +20,10 @@ static uint32_t button_mask(const char* s) {
     else if (!strcasecmp(tok, "RIGHT")) m |= 0x20;
     else if (!strcasecmp(tok, "DOWN")) m |= 0x40;
     else if (!strcasecmp(tok, "LEFT")) m |= 0x80;
+    else if (!strcasecmp(tok, "NORTH")) m |= 1u<<16;
+    else if (!strcasecmp(tok, "EAST")) m |= 1u<<17;
+    else if (!strcasecmp(tok, "SOUTH")) m |= 1u<<18;
+    else if (!strcasecmp(tok, "WEST")) m |= 1u<<19;
     else if (!strcasecmp(tok, "L")) m |= 0x100;
     else if (!strcasecmp(tok, "R")) m |= 0x200;
   }

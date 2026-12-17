@@ -226,6 +226,10 @@ static int bit_index(uint32_t bit) { int i = 0; while (bit && i < 31) { bit >>= 
 static void key_event(HostMachine* m, KeySym ks, int down) {
   uint32_t bit = 0;
   switch (ks) {
+    case XK_i: case XK_I: bit = 1u<<16; break;
+    case XK_l: case XK_L: bit = 1u<<17; break;
+    case XK_k: case XK_K: bit = 1u<<18; break;
+    case XK_j: case XK_J: bit = 1u<<19; break;
     case XK_Left: bit = 0x80; break;
     case XK_Right: bit = 0x20; break;
     case XK_Up: bit = 0x10; break;
@@ -429,6 +433,8 @@ void ge_init(HostMachine* m) {
   opt.max_blob_bytes = 96u << 20;
   g->dec = nge_dec_create(&g->mem, &opt);
   if (!g->dec) { machine_fatal(m, "nge_dec_create failed"); return; }
+  /* Live execution needs the GE call/return offset stack and SIGNAL semantics. */
+  nge_dec_live_lists(g->dec);
   g->scale = m->scale > 0 ? m->scale : 1;
   g->eop = eop_open("psp", (unsigned)g->scale);
   if (!g->eop) { machine_log(m, "[eop] eop_open failed: %s\n", eop_last_error()); }
@@ -534,7 +540,10 @@ static void ge_run_list(HostMachine* m, HostGeList* L) {
   } else if (r == NGE_RUN_DONE) {
     L->state = 0; // DONE
   } else {
-    machine_log(m, "[ge] list %x run result %d pc=%08x\n", L->id, (int)r, L->list.pc);
+    NgeDecState state;
+    nge_dec_save_state(g->dec, &state);
+    machine_fatal(m, "GE list %x failed (%d), start=%08x pc=%08x base=%08x offset=%08x depth=%d",
+                  L->id,(int)r,L->list.start,L->list.pc,state.reg[16],state.offset_addr,L->list.depth);
     L->state = 0;
   }
 }

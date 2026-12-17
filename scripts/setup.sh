@@ -8,7 +8,7 @@ JOBS="${JOBS:-$(nproc)}"
 mkdir -p "$TOOLS"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing required command: $1" >&2; exit 1; }; }
-for c in git cmake make gcc curl 7z python3; do need "$c"; done
+for c in git cmake make curl 7z python3 sha256sum; do need "$c"; done
 if ! command -v clang-20 >/dev/null 2>&1 && ! command -v clang >/dev/null 2>&1; then
   echo "missing clang (clang-20 recommended)" >&2; exit 1
 fi
@@ -25,6 +25,27 @@ if [ ! -f "$HASHI/build/components/psp-io/libhashi_psp_io.a" ] || [ ! -f "$HASHI
   cmake --build "$HASHI/build" -j"$JOBS" >/dev/null
 fi
 
+# Standalone PPSSPP is only used to prepare a local executable. A user can
+# supply an existing ELF instead. The AppImage is verified before extraction.
+if [ -z "${HXH_ELF:-}" ] && { [ ! -s "$ROOT/work/NPJH50624.elf" ] || [ "${1:-}" = --force ]; }; then
+  for c in xvfb-run xauth timeout; do need "$c"; done
+  if [ -z "${PPSSPP:-}" ]; then
+    PPSSPP="$TOOLS/ppsspp/squashfs-root/AppRun"
+    if [ ! -x "$PPSSPP" ]; then
+      mkdir -p "$TOOLS/ppsspp"
+      (
+        cd "$TOOLS/ppsspp"
+        curl -fL --retry 2 -o PPSSPP.AppImage https://github.com/hrydgard/ppsspp/releases/download/v2.0.1/PPSSPP-v2.0.1-anylinux-x86_64.AppImage
+        printf '%s  %s\n' 410bb04b598ff084a469d9cd77885c1c03f190510e9b6875e6a4d9fecc534a78 PPSSPP.AppImage | sha256sum -c
+        chmod +x PPSSPP.AppImage
+        ./PPSSPP.AppImage --appimage-extract > /dev/null
+      )
+    fi
+  fi
+  test -x "$PPSSPP"
+  realpath "$PPSSPP" > "$TOOLS/ppsspp.path"
+fi
+
 # 2. Nimbus Lifter Kit 07 (official tooling, not bundled) - point NIMBUS_LIFTER at your kit checkout
 LIFTER="${NIMBUS_LIFTER:-}"
 if [ -z "$LIFTER" ]; then
@@ -32,9 +53,15 @@ if [ -z "$LIFTER" ]; then
     if [ -x "$cand/nimbus-lift" ]; then LIFTER="$cand"; break; fi
   done
 fi
-[ -x "$LIFTER/nimbus-lift" ] || {
-  echo "Nimbus Lifter Kit 07 not found. Set NIMBUS_LIFTER=/path/to/nimbus-lifter-07" >&2; exit 1; }
-echo "$LIFTER" > "$TOOLS/lifter.path"
+if [ ! -x "$LIFTER/nimbus-lift" ]; then
+  if [ -n "$LIFTER" ]; then echo 'NIMBUS_LIFTER is not executable' >&2; exit 1; fi
+  LIFTER="$TOOLS/nimbus-lifter-07"
+  git clone https://github.com/thebabyhippo303/Nimbus-Lifter.git "$LIFTER"
+  git -C "$LIFTER" checkout --detach adb48c039193a2c6a28f7df4abcf53e9278c8f44
+  chmod +x "$LIFTER/nimbus-lift" "$LIFTER/nimbus-probe"
+fi
+"$LIFTER/nimbus-lift" --verify
+realpath "$LIFTER" > "$TOOLS/lifter.path"
 echo "== lifter: $LIFTER"
 
 # 3. Eye of Providence v0.1 (renderer, official tooling, not bundled)
@@ -44,16 +71,16 @@ if [ -z "$EOP" ]; then
     if [ -d "$cand" ]; then EOP="$cand"; break; fi
   done
 fi
-[ -n "$EOP" ] && [ -d "$EOP" ] || { echo "Eye of Providence not found; set EOP_DIR or run scripts/build_eop.sh" >&2; exit 1; }
+if [ -z "$EOP" ]; then EOP="$TOOLS/eye-of-providence"; "$ROOT/scripts/build_eop.sh"; fi
 if [ -f "$EOP/include/providence/eop.h" ] && [ -f "$EOP/runtime/nimbus-psp-hle/src/ge/ge_decoder.c" ]; then
   echo "== eye of providence: $EOP (public repo checkout)"
   if [ ! -f "$EOP/build/renderer/base/native/sagas/libsagas_live_graphics.so" ] && [ ! -f "$EOP/install/lib/libsagas_live_graphics.so" ]; then
-    echo "   library not built yet: run scripts/build_eop.sh (clones/bootstrap/builds into this tree)"
+    EOP_DIR="$EOP" "$ROOT/scripts/build_eop.sh"
   fi
 elif [ -f "$EOP/linux/lib/libsagas_live_graphics.so" ] && [ -f "$EOP/source/runtime/nimbus-psp-hle/src/ge/ge_decoder.c" ]; then
   echo "== eye of providence: $EOP (release tree layout)"
 else
   echo "Eye of Providence tree at $EOP has an unknown layout" >&2; exit 1
 fi
-echo "$EOP" > "$TOOLS/eop.path"
+realpath "$EOP" > "$TOOLS/eop.path"
 echo "setup ok"
