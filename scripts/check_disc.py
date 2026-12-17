@@ -29,7 +29,7 @@ def check_elf(path):
         raise ValueError("Missing or mismatched NPJH50624.elf. Build the core from your disc.")
 
 
-def check(path, *, art=False):
+def check(path, *, art=False, icon=False):
     length = path.stat().st_size
     with path.open("rb") as disk:
         def read(pos, size):
@@ -82,8 +82,8 @@ def check(path, *, art=False):
             raise ValueError("Unsupported EBOOT revision. Expected the original NPJH-50624 disc.")
         if data[1] != 557414400:
             raise ValueError("Unexpected PACKFILE size.")
-        if art:
-            pos, size = find("PSP_GAME/PIC1.PNG")
+        if art or icon:
+            pos, size = find("PSP_GAME/ICON0.PNG" if icon else "PSP_GAME/PIC1.PNG")
             if size > 2 << 20:
                 raise ValueError("Invalid background image size.")
             return read(pos, size)

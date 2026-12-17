@@ -51,7 +51,7 @@ fi
 # 2. Nimbus Lifter Kit 07 (official tooling, not bundled) - point NIMBUS_LIFTER at your kit checkout
 LIFTER="${NIMBUS_LIFTER:-}"
 if [ -z "$LIFTER" ]; then
-  for cand in "$TOOLS/nimbus-lifter-07" "$HOME/nimbus-lifter-07"; do
+  for cand in "$TOOLS/nimbus-lifter-07-verified" "$TOOLS/nimbus-lifter-07" "$HOME/nimbus-lifter-07"; do
     if [ -x "$cand/nimbus-lift" ]; then LIFTER="$cand"; break; fi
   done
 fi

@@ -31,6 +31,7 @@ __pycache__/
 *.part
 *.key
 *.pem
+*.desktop
 .env*
 /work/
 /lift/

@@ -14,6 +14,8 @@ cd HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3
 scripts/launcher.sh "/path/to/Wonder Adventure.zip"
 ```
 
+To create a local desktop shortcut after setup, run `scripts/desktop.py` in the checkout. An optional directory argument chooses where the entry goes. The icon comes from the selected disc. Run it again if you relocate the checkout.
+
 Choose your disc with **Browse**, click **Build** once, then **Play**. The cover is read directly from the local disc. You can adjust the nickname, sound, window, fullscreen, internal resolution and HUD before launching. Your selections persist under `work/`. **Controls** shows the keyboard layout.
 
 For command-line use, run `scripts/build_all.sh "/path/to/game.iso"` once and `scripts/run.sh "/path/to/game.iso"` to play. You can pass a ZIP containing the original ISO to either command. The importer reads one ISO member, checks its full SHA-256 and stages it as `work/disc.iso`. It leaves existing discs alone. `scripts/check_disc.py` checks the volume size, UMD ID, encrypted EBOOT digest and file extents. The runner verifies the prepared ELF on every launch. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to a built public [astra-6.3.1](https://github.com/thebabyhippo303/eye-of-providence/tree/astra-6.3.1) tree and `HASHI_LIB` to a built checkout.
@@ -86,7 +88,8 @@ The combat route measures fields 15,121–19,020, including enemy intros, both b
 | --- | --- | ---: | ---: |
 | 480×272 | Synchronous | 29.93 | 29.41 |
 | 1920×1088 | Synchronous | 26.32 | 22.18 |
-| 1920×1088 | One frame queued | 29.75 | 28.98 |
+| 1920×1088 | Queue prototype | 29.75 | 28.98 |
+| 1920×1088 | EOP astra-6.3.1 queue | 29.96 | 29.65 |
 
 Run `python3 tests/benchmark.py /path/to/game.iso --combat --scale 4` to measure your system. Add `--sync-video` for the synchronous path. The [EOP queue](https://github.com/thebabyhippo303/eye-of-providence/blob/astra-6.3.1/include/providence/frame_queue.h) keeps one immutable packet in flight and consumes completed pictures on the window thread. All 28 story images in the long replay matched the synchronous host byte for byte.
 
@@ -118,6 +121,7 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+132 min** — Reproduced and resolved the documentation checksum mismatch in the pinned public Kit 07 packaging. The compiler, its verifier and its manifest remain unchanged.
 - **T+136 min** — Built the public checkout in an isolated home, using local FFmpeg development files and cached EOP dependencies. The fetched tooling reproduced the original ELF and native object digests.
 - **T+140 min** — Published the optional EOP queue under tag astra-6.3.1. Rechecked the real combat replay and all 63 EOP tests with GPU cases enabled.
+- **T+146 min** — Launched the GTK application through its desktop entry in an isolated X11 session, opened Practice after the second battle and checked the 2× handoff. Rebuilt with the local project dependencies and no paths to the other games.
 
 ## License and credits
 
