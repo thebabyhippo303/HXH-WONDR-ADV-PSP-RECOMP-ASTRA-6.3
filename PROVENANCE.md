@@ -1,0 +1,7 @@
+# Source and data
+
+The Linux host adapts our [Ultimate Ninja Impact](https://github.com/thebabyhippo303/UNI-PSP-RECOMP-DEEPSEEK1217), [Ben 10](https://github.com/thebabyhippo303/Ben10-UA-DSF1217) and [Ratatouille](https://github.com/thebabyhippo303/Ratatouille-PSP-Recomp-Ember1.1) work. The current source started with the Ratatouille host and its import generator. It uses the Ben 10 fixed-pool allocator, UNI display controls and game-specific additions for Wonder Adventure. The source license is GPL-3.0-or-later.
+
+[Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates the executable locally. [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) provides disc and memory-stick I/O. [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence) v0.1.0 supplies the graphics backend and GE decoder. These separate projects retain their respective licenses.
+
+PPSSPP v2.0.1 is used as an external input preparation tool. The native host links the local Kit 07 object and has no PPSSPP runtime dependency. The generated imports, compiled programs and game media stay local. No affiliation with the game's publishers or rights holders is implied.

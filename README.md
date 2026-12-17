@@ -18,3 +18,9 @@ Run `python3 scripts/check_disc.py /path/to/game.iso` before building. It checks
 ## License
 
 Port source is distributed under GPL-3.0-or-later, following the Nimbus reference ports. External tools and game content retain their own terms.
+
+## Native host
+
+- **T+10 min** — Reached the Japanese title screen with original disc data. A 2,250-field diagnostic submitted 2,250 frames, with zero rejected submissions and zero GE memory faults. This is a boot result. Gameplay and sound are still being checked.
+
+The host uses a Kit 07 object built locally from NPJH-50624. It implements the PSP services used at boot, including fixed pools, extended stacks, blocking mailbox receive, lightweight mutex callbacks and Audio Output2 timing. See [source credits](PROVENANCE.md).
