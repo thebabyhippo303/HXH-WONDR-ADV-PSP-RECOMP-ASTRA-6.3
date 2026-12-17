@@ -42,6 +42,14 @@ The default save is in `work/memstick/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN`.
 
 Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script creates an isolated save root, starts a story, climbs two ledges, runs across the gap, then checks a save overwrite and a Continue in separate processes. It uses ALSA's null output. It requires a filesystem with hard links for the backup check. Local screenshots and logs go under `work/replay-*`. Inspect the running jump at field 8290, the CLEAR banner at 8500, the rod tutorial at 9020 and the reloaded chapter at 2700. The counter checks alone cannot tell you what is on screen.
 
+## Performance
+
+The compact F1 display shows the number of display fields with **new GE draws** per second, the field rate, average interval between drawing fields and the actual renderer readback size. Identical images drawn again by the game still count as draws. An unchanged display with no new GE commands reuses the last picture. The host still polls input and runs the game on those fields.
+
+On a Core Ultra 7 155H laptop with Intel Arc graphics, the 2× forest route produced 1,050 drawing fields over 2,100 display fields in 35.00 seconds (30.00 draw FPS, 60.00 Hz). The seven five-second samples measured p95 draw intervals of 35.31–36.31 ms. This was a paced 1280×720 X11 window on Xvfb with a null ALSA device. It excludes boot, shader warmup and physical display scanout. Separate image tests confirmed 3840×2176 output at 8×. That resolution is demanding.
+
+Use `python3 tests/benchmark.py /path/to/game.iso --scale 2` to repeat the timed window. `--force-refresh` submits every field for comparison. The command uses a private test save and starts the timer only after the tutorial has loaded.
+
 ## Timed development
 
 Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes, the recorded time for [Ultimate Ninja Impact](https://github.com/thebabyhippo303/UNI-PSP-RECOMP-DEEPSEEK1217).
@@ -55,6 +63,8 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+30 min** — Cleared the running-jump lesson and reached the fishing-rod explanation. The 9,100-field replay and both save checks passed at T+31 min.
 - **T+33 min** — Imported the original ZIP, confirmed the resulting ISO was byte-identical and rebuilt the host. A truncated test copy was rejected.
 - **T+40 min** — Built and launched through the GTK interface. Verified the keyboard and changing between fullscreen and windowed mode on a separate X11 display. F2 stepped through all six internal resolutions on the title screen.
+- **T+46 min** — Confirmed 8× forest capture dimensions. The optimized route avoided 4,582 repeated submissions in 9,100 fields. The 14 matching forest checkpoints from the earlier route were byte-identical.
+- **T+47 min** — Completed a paced windowed measurement from fields 7,001 through 9,100.
 
 ## License and credits
 

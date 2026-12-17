@@ -247,7 +247,7 @@ void audio_capture(HostMachine* m, int ch, uint32_t guestBuf, int panned, int vo
   if (n <= 0) return;
   c->playStartUs = m->now_us;
   c->playLen = n;
-  if (g_audio.noAudio || !g_audio.enabled || !g_audio.ring) return;
+  if (g_audio.noAudio || !g_audio.enabled || !g_audio.ring || m->fields < m->fast_until) return;
   int panL = panned ? volL : 0x8000;
   int panR = panned ? volR : 0x8000;
   /* combine pan with per-channel volume caps (both 0x8000 = unity) */

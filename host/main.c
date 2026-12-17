@@ -79,6 +79,21 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--memstick") && i + 1 < argc) memstick = argv[++i];
     else if (!strcmp(argv[i], "--log") && i + 1 < argc) log_path = argv[++i];
     else if (!strcmp(argv[i], "--headless")) m->headless = 1;
+    else if (!strcmp(argv[i], "--fast-until") && i+1 < argc) m->fast_until = strtoull(argv[++i], NULL, 10);
+    else if (!strcmp(argv[i], "--stats-from") && i+1 < argc) m->stats_from = strtoull(argv[++i], NULL, 10);
+    else if (!strcmp(argv[i], "--pace")) m->pace_headless = 1;
+    else if (!strcmp(argv[i], "--force-refresh")) m->force_refresh = 1;
+    else if (!strcmp(argv[i], "--scale-at") && i+1 < argc) {
+      unsigned long long field;
+      int scale;
+      char tail;
+      if (m->scale_count >= 32 || sscanf(argv[++i], "%llu:%d%c", &field, &scale, &tail) != 2 ||
+          !field || scale < 1 || scale > 8 || scale == 5 || scale == 7) {
+        fprintf(stderr, "Use --scale-at FIELD:SCALE with 1,2,3,4,6,8\n");
+        return 2;
+      }
+      m->scales[m->scale_count++] = (struct ScaleEvent){field, scale};
+    }
     else if (!strcmp(argv[i], "--no-audio")) m->no_audio = 1;
     else if (!strcmp(argv[i], "--verbose")) m->verbose = 1;
     else if (!strcmp(argv[i], "--trace")) { m->verbose = 1; m->hle_trace = 1; }
@@ -98,6 +113,10 @@ int main(int argc, char** argv) {
       for (char* t = strtok(buf, ","); t && m->shot_n < 64; t = strtok(NULL, ",")) m->shot_frames[m->shot_n++] = strtoull(t, NULL, 10);
     }
     else if (!strcmp(argv[i], "--shot-dir") && i + 1 < argc) m->shot_dir = argv[++i];
+  }
+  if (m->scale < 1 || m->scale > 8 || m->scale == 5 || m->scale == 7) {
+    fprintf(stderr, "Choose scale 1,2,3,4,6 or 8\n");
+    return 2;
   }
   snprintf(m->memstick_root, sizeof m->memstick_root, "%s", memstick);
   if (!parse_nickname(m, nickname)) {

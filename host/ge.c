@@ -25,6 +25,7 @@ static const int kScaleSteps[] = { 1, 2, 3, 4, 6, 8 };
 
 typedef struct HostGe {
   NgeDecoder* dec;
+  NgeFramePool* pool;
   EopContext* eop;
   NgeMem mem;
   uint8_t* rgb;
@@ -51,17 +52,20 @@ typedef struct HostGe {
   Atom wm_delete;
   unsigned long col_bg, col_text, col_good, col_dim;
   // performance metrics
-  double fps, frame_ms, emu_ms;
-  uint64_t last_present_ms;
-  uint64_t hud_frames;
+  uint64_t last_draws, last_cmds, draw_fields, display_repeats, timed_out;
+  uint64_t sample_ns, sample_fields, sample_draws;
+  uint64_t stats_ns, stats_fields, stats_draws, stats_readbacks;
+  uint64_t last_draw_ns, draw_ns[512];
+  int draw_times, redraw, valid_picture;
+  double field_hz, draw_fps, draw_ms;
   int scale;
 } HostGe;
 
 /* ---- decoder memory callbacks (28-bit GE addresses) ---- */
 static int ge_range_ok(uint32_t off, uint32_t n) {
-  if (off >= 0x00010000u && off + n <= 0x00014000u) return 1;
-  if (off >= 0x04000000u && off + n <= 0x04200000u) return 1;
-  if (off >= 0x08000000u && off + n <= 0x0A000000u) return 1;
+  if (off >= 0x00010000u && off < 0x00014000u && n <= 0x00014000u - off) return 1;
+  if (off >= 0x04000000u && off < 0x04200000u && n <= 0x04200000u - off) return 1;
+  if (off >= 0x08000000u && off < 0x0A000000u && n <= 0x0A000000u - off) return 1;
   return 0;
 }
 static int nge_read_cb(void* u, uint32_t addr, void* dst, uint32_t n) {
@@ -130,6 +134,7 @@ static void present_ensure_image(HostGe* g, int w, int h) {
   if (h < 1) h = 1;
   if (g->img && g->win_w == w && g->win_h == h) return;
   int scr = DefaultScreen(g->dpy);
+  g->redraw = 1;
   if (g->img) { g->img->data = NULL; XDestroyImage(g->img); g->img = NULL; }
   free(g->xbuf); g->xbuf = NULL;
   g->win_w = w; g->win_h = h;
@@ -145,7 +150,7 @@ void present_init(HostMachine* m) {
   HostGe* g = m->ge;
   if (!g || m->headless) return;
   g->dpy = XOpenDisplay(NULL);
-  if (!g->dpy) { machine_log(m, "[present] no X display; running headless-style\n"); return; }
+  if (!g->dpy) { machine_fatal(m, "Cannot open the X11 display. For offscreen runs use --headless."); return; }
   int scr = DefaultScreen(g->dpy);
   g->base_w = m->win_w > 0 ? m->win_w : WWIN;
   g->base_h = m->win_h > 0 ? m->win_h : HWIN;
@@ -153,7 +158,7 @@ void present_init(HostMachine* m) {
   g->win = XCreateSimpleWindow(g->dpy, RootWindow(g->dpy, scr), 0, 0, (unsigned)g->base_w, (unsigned)g->base_h, 0,
                                BlackPixel(g->dpy, scr), BlackPixel(g->dpy, scr));
   XStoreName(g->dpy, g->win, "Hunter x Hunter - Wonder Adventure - Nimbus Recomp (Kit07)");
-  XSelectInput(g->dpy, g->win, KeyPressMask | KeyReleaseMask | ExposureMask | StructureNotifyMask);
+  XSelectInput(g->dpy, g->win, KeyPressMask | KeyReleaseMask | ExposureMask | StructureNotifyMask | FocusChangeMask);
   g->wm_delete = XInternAtom(g->dpy, "WM_DELETE_WINDOW", False);
   XSetWMProtocols(g->dpy, g->win, &g->wm_delete, 1);
   g->gc = XCreateGC(g->dpy, g->win, 0, NULL);
@@ -193,31 +198,33 @@ static void present_toggle_fullscreen(HostMachine* m) {
   machine_log(m, "[host] fullscreen %s\n", g->fullscreen ? "on" : "off");
 }
 
-static void present_cycle_scale(HostMachine* m) {
+static void present_set_scale(HostMachine* m, int scale) {
   HostGe* g = m->ge;
-  if (!g) return;
-  int start = g->scale > 0 ? g->scale : 1;
-  int nsteps = (int)(sizeof(kScaleSteps) / sizeof(kScaleSteps[0]));
-  int cur = 0;
-  for (int i = 0; i < nsteps; i++) if (kScaleSteps[i] == start) { cur = i; break; }
-  for (int k = 1; k <= nsteps; k++) {
-    int ns = kScaleSteps[(cur + k) % nsteps];
-    if (g->eop) { eop_close(g->eop); g->eop = NULL; }
-    g->eop = eop_open("psp", (unsigned)ns);
-    if (g->eop) {
-      g->scale = ns;
-      m->scale = ns;
-      machine_log(m, "[host] internal resolution %dx (%dx%d)\n", ns, 480 * ns, 272 * ns);
-      return;
-    }
+  if (scale == g->scale) return;
+  int previous = g->scale;
+  eop_close(g->eop);
+  g->eop = eop_open("psp", (unsigned)scale);
+  if (!g->eop) {
+    machine_log(m, "[host] cannot switch to %dx: %s\n", scale, eop_last_error());
+    scale = previous;
+    g->eop = eop_open("psp", (unsigned)scale);
+    if (!g->eop) { machine_fatal(m, "Cannot reopen renderer: %s", eop_last_error()); return; }
   }
-  machine_log(m, "[host] could not open any internal resolution\n");
+  g->scale = m->scale = scale;
+  g->valid_picture = 0;
+  g->stats_ns = 0;
+  g->draw_times = 0;
+  g->sample_ns = g->last_draw_ns = m->pace_deadline_ns = 0;
+  machine_log(m, "[host] internal resolution %dx (%dx%d)\n", scale, 480*scale, 272*scale);
 }
 
-/* Input tap shaping: a tap is held for at least 2 frames (35 ms) so the 60 Hz
- * game poll always sees it, but releases immediately after that so quick
- * double-taps (Ninja Dash: X X) produce two clean press/release edges instead
- * of merging into one long hold (which the game reads as a double jump). */
+static void present_cycle_scale(HostMachine* m) {
+  size_t count = sizeof kScaleSteps / sizeof *kScaleSteps;
+  for (size_t i = 0; i < count; ++i)
+    if (m->scale == kScaleSteps[i]) { present_set_scale(m, kScaleSteps[(i+1)%count]); return; }
+}
+
+/* Keep short taps visible to the guest's next controller poll. */
 static uint64_t g_press_at[32];
 static uint64_t g_rel_at[32];
 static uint8_t g_rel_pending[32];
@@ -282,12 +289,18 @@ void present_pump(HostMachine* m) {
     if (ev.type == KeyPress) {
       KeySym ks = XLookupKeysym(&ev.xkey, 0);
       int alt = (ev.xkey.state & Mod1Mask) != 0;
-      if (ks == XK_F1) { g->hud = !g->hud; machine_log(m, "[host] HUD %s\n", g->hud ? "on" : "off"); }
+      if (ks == XK_F1) { g->hud = !g->hud; g->redraw = 1; machine_log(m, "[host] HUD %s\n", g->hud ? "on" : "off"); }
       else if (ks == XK_F2) { present_cycle_scale(m); }
       else if (ks == XK_F11 || (ks == XK_Return && alt)) { present_toggle_fullscreen(m); }
       else key_event(m, ks, 1);
     }
     else if (ev.type == KeyRelease) key_event(m, XLookupKeysym(&ev.xkey, 0), 0);
+    else if (ev.type == Expose) g->redraw = 1;
+    else if (ev.type == FocusOut) {
+      m->pad_buttons = 0;
+      memset(g_rel_pending, 0, sizeof g_rel_pending);
+      g_rel_n = 0;
+    }
     else if (ev.type == ConfigureNotify) {
       int nw = ev.xconfigure.width, nh = ev.xconfigure.height;
       if (nw > 0 && nh > 0 && (nw != g->win_w || nh != g->win_h)) present_ensure_image(g, nw, nh);
@@ -341,32 +354,17 @@ static void draw_hud(HostMachine* m) {
   if (!g || !g->xbuf || !g->img) return;
   int bw = g->win_w, bh = g->win_h;
   uint32_t* buf = g->xbuf;
-  int scale = (bw >= 1400) ? 2 : (bw >= 700 ? 2 : 1);
-  if (bh < 300) scale = 1;
-  int cols = 44;
-  int pad = 7 * scale;
-  int line_h = 9 * scale + 4 * scale;
-  int box_w = cols * 6 * scale + pad * 2;
-  int box_h = 3 * line_h + pad * 2 - 2 * scale;
-  int bx = 4 * scale, by = 4 * scale;
-  if (box_w > bw - 8) box_w = bw - 8;
-  if (box_h > bh - 8) box_h = bh - 8;
-  /* border, body, left accent bar */
-  hud_round_rect(buf, bw, bh, bx, by, box_w, box_h, 5 * scale, 0xff8a3d, 170);
-  hud_round_rect(buf, bw, bh, bx + 1, by + 1, box_w - 2, box_h - 2, 5 * scale - 1, 0x0b0e14, 218);
-  for (int j = 3 * scale; j < box_h - 3 * scale; j++)
-    for (int i = 0; i < 3 * scale; i++)
-      hud_blend(buf, bw, bh, bx + 2 * scale + i, by + j, 0xff8a3d, 235);
-  int iscale = g->scale > 0 ? g->scale : m->scale;
-  char l1[160], l2[160], l3[160];
-  snprintf(l1, sizeof l1, "FPS %5.1f   FRAME %4.1f MS   EMU %4.1f MS", g->fps, g->frame_ms, g->emu_ms);
-  snprintf(l2, sizeof l2, "INTERNAL %dX (%dx%d)   WINDOW %dx%d", iscale, 480 * iscale, 272 * iscale, bw, bh);
-  snprintf(l3, sizeof l3, "F1 HUD   F2 RESOLUTION   F11 FULLSCREEN");
-  int tx = bx + 6 * scale + pad;
-  int ty = by + pad;
-  hud_text(buf, bw, bh, tx, ty, scale, 0x86efac, 255, l1);
-  hud_text(buf, bw, bh, tx, ty + line_h, scale, 0xf1f5f9, 245, l2);
-  hud_text(buf, bw, bh, tx, ty + line_h * 2, scale, 0x94a3b8, 235, l3);
+  // Leave the life bar and circular minimap unobstructed.
+  int scale = bw >= 3050 ? 4 : bw >= 2150 ? 3 : bw >= 1000 ? 2 : 1;
+  const int box_w = 174 * scale, box_h = 26 * scale;
+  const int bx = (int)(bw * .592) - box_w/2, by = 4*scale;
+  char rate[64], size[64];
+  snprintf(rate, sizeof rate, "%4.1f FPS   %4.1f HZ", g->draw_fps, g->field_hz);
+  snprintf(size, sizeof size, "%4.1f MS   %dX %dX%d", g->draw_ms, g->scale, g->rw, g->rh);
+  hud_round_rect(buf, bw, bh, bx, by, box_w, box_h, 4*scale, 0x0c191a, 216);
+  hud_text(buf, bw, bh, bx+8*scale, by+4*scale, scale, 0xc0f458, 255, rate);
+  hud_text(buf, bw, bh, bx+8*scale, by+15*scale, scale, 0xe2ede6, 248, size);
+
 }
 
 void present_frame(HostMachine* m, const uint8_t* rgba, int w, int h, int field) {
@@ -422,6 +420,7 @@ uint32_t input_current(HostMachine* m) {
 void ge_init(HostMachine* m) {
   HostGe* g = calloc(1, sizeof *g);
   m->ge = g;
+  if (!g) { machine_fatal(m, "Cannot allocate GE state"); return; }
   g->next_list_id = 1;
   g->mem.user = m;
   g->mem.read = nge_read_cb;
@@ -435,9 +434,14 @@ void ge_init(HostMachine* m) {
   if (!g->dec) { machine_fatal(m, "nge_dec_create failed"); return; }
   /* Live execution needs the GE call/return offset stack and SIGNAL semantics. */
   nge_dec_live_lists(g->dec);
+  g->pool = nge_frame_pool_create(2);
+  if (g->pool && nge_dec_set_frame_pool(g->dec, g->pool) != 0) {
+    nge_frame_pool_destroy(g->pool);
+    g->pool = NULL;
+  }
   g->scale = m->scale > 0 ? m->scale : 1;
   g->eop = eop_open("psp", (unsigned)g->scale);
-  if (!g->eop) { machine_log(m, "[eop] eop_open failed: %s\n", eop_last_error()); }
+  if (!g->eop) { machine_fatal(m, "eop_open failed: %s", eop_last_error()); return; }
   else machine_log(m, "[eop] opened psp renderer scale %d api %u\n", g->scale, eop_api_version());
   present_init(m);
 }
@@ -448,64 +452,136 @@ void ge_set_framebuf(HostMachine* m, uint32_t addr, uint32_t stride, uint32_t ps
   g->pending_fb_addr = addr; g->pending_fb_stride = stride; g->pending_fb_psm = psm; g->pending_fb = 1;
 }
 
+static uint64_t ge_now_ns(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (uint64_t)t.tv_sec * 1000000000ull + t.tv_nsec;
+}
+
+static int compare_samples(const void* p, const void* q) {
+  uint64_t a = *(const uint64_t*)p, b = *(const uint64_t*)q;
+  return (a > b) - (a < b);
+}
+
+static void record_rate(HostMachine* m, HostGe* g, int drew) {
+  uint64_t now = ge_now_ns();
+  if (drew) {
+    g->draw_fields++;
+    if (g->last_draw_ns && g->draw_times < 512 && m->stats_from && m->fields > m->stats_from)
+      g->draw_ns[g->draw_times++] = now - g->last_draw_ns;
+    g->last_draw_ns = now;
+  }
+  if (!g->sample_ns || now-g->sample_ns >= 500000000ull || m->fields == m->fast_until) {
+    if (g->sample_ns && now > g->sample_ns) {
+      double sec = (now - g->sample_ns) * 1e-9;
+      g->field_hz = (m->fields-g->sample_fields)/sec;
+      g->draw_fps = (g->draw_fields-g->sample_draws)/sec;
+      g->draw_ms = g->draw_fps > 0 ? 1000.0/g->draw_fps : 0;
+    }
+    g->sample_ns = now;
+    g->sample_fields = m->fields;
+    g->sample_draws = g->draw_fields;
+    g->redraw = g->redraw || g->hud;
+  }
+  if (!m->stats_from || m->fields < m->stats_from) return;
+  if (!g->stats_ns || m->fields-g->stats_fields >= 300 || m->fields == (uint64_t)m->max_frames) {
+    if (g->stats_ns && now > g->stats_ns) {
+      double sec = (now-g->stats_ns)*1e-9;
+      uint64_t frames = g->draw_fields-g->stats_draws;
+      qsort(g->draw_ns, g->draw_times, sizeof(uint64_t), compare_samples);
+      double p95 = g->draw_times ? g->draw_ns[(g->draw_times*95-1)/100] * 1e-6 : 0;
+      machine_log(m, "[perf] fields=%llu-%llu scale=%dx elapsed=%.4f draws=%llu draw_fps=%.2f field_hz=%.2f p95_ms=%.2f readbacks=%llu\n",
+                  (unsigned long long)g->stats_fields+1, (unsigned long long)m->fields, g->scale,
+                  sec, (unsigned long long)frames, frames/sec, (m->fields-g->stats_fields)/sec,
+                  p95, (unsigned long long)(g->pictures-g->stats_readbacks));
+    }
+    g->draw_times = 0;
+    g->stats_ns = now;
+    g->stats_fields = m->fields;
+    g->stats_draws = g->draw_fields;
+    g->stats_readbacks = g->pictures;
+  }
+}
+
+static void read_picture(HostMachine* m, HostGe* g) {
+  unsigned w = 0, h = 0;
+  if (!eop_wait(g->eop, 2000)) {
+    g->timed_out++;
+    machine_fatal(m, "Renderer wait failed: %s", eop_last_error());
+    return;
+  }
+  if (!eop_read_rgba8(g->eop, NULL, 0, &w, &h) || !w || !h) return;
+  if (!g->rgb || g->rw != (int)w || g->rh != (int)h) {
+    free(g->rgb);
+    g->rgb = malloc((size_t)w * h * 4);
+    g->rw = (int)w;
+    g->rh = (int)h;
+    if (!g->rgb) { machine_fatal(m, "Out of memory for renderer readback"); return; }
+    machine_log(m, "[ge] actual readback %ux%u at field %llu\n", w, h, (unsigned long long)m->fields);
+  }
+  if (!eop_read_rgba8(g->eop, g->rgb, (size_t)w*h*4, &w, &h)) {
+    machine_fatal(m, "Readback failed: %s", eop_last_error());
+    return;
+  }
+  g->pictures++;
+  g->valid_picture = g->redraw = 1;
+}
+
 void ge_vblank(HostMachine* m) {
   HostGe* g = m->ge;
   if (!g || !g->dec) return;
-  uint64_t t0 = g_now_ms();
   present_pump(m);
+  for (int i = 0; i < m->scale_count; ++i)
+    if (m->scales[i].field == m->fields) present_set_scale(m, m->scales[i].scale);
+  if (m->stop || !g->eop) return;
+  int flipped = 0;
   if (g->pending_fb) {
-    g->fb_addr = g->pending_fb_addr; g->fb_stride = g->pending_fb_stride; g->fb_psm = g->pending_fb_psm;
-    g->fb_valid = 1; g->pending_fb = 0;
+    flipped = !g->fb_valid || g->pending_fb_addr != g->fb_addr ||
+              g->pending_fb_stride != g->fb_stride || g->pending_fb_psm != g->fb_psm;
+    g->fb_addr = g->pending_fb_addr;
+    g->fb_stride = g->pending_fb_stride;
+    g->fb_psm = g->pending_fb_psm;
+    g->fb_valid = 1;
+    g->pending_fb = 0;
   }
-  if (g->fb_valid) {
+  if (g->fb_valid)
     nge_dec_display(g->dec, g->fb_addr & 0x0FFFFFFFu, g->fb_stride, g->fb_psm, m->fields);
-  }
   size_t bytes = 0;
   void* frame = nge_dec_seal(g->dec, 0, m->fields, g->frame_seq++, &bytes);
-  if (!frame) return;
-  int ok = 0;
-  if (g->eop) {
-    ok = eop_submit(g->eop, frame, bytes);
-    if (ok) {
-      g->submitted++;
-      if (eop_wait(g->eop, 500)) {
-        unsigned w = 0, h = 0;
-        if (eop_read_rgba8(g->eop, NULL, 0, &w, &h) && w && h) {
-          if (!g->rgb || g->rw != (int)w || g->rh != (int)h) {
-            free(g->rgb); g->rw = (int)w; g->rh = (int)h; g->rgb = malloc((size_t)w * h * 4);
-          }
-          if (g->rgb && eop_read_rgba8(g->eop, g->rgb, (size_t)w * h * 4, &w, &h)) {
-            uint64_t t1 = g_now_ms();
-            g->pictures++;
-            g->hud_frames++;
-            if (g->last_present_ms) {
-              double dt = (double)(t1 - g->last_present_ms);
-              if (dt > 0.0) {
-                double inst_fps = 1000.0 / dt;
-                g->fps = g->fps > 0.0 ? g->fps * 0.9 + inst_fps * 0.1 : inst_fps;
-                g->frame_ms = g->frame_ms > 0.0 ? g->frame_ms * 0.9 + dt * 0.1 : dt;
-              }
-            }
-            g->last_present_ms = t1;
-            double emu = (double)(t1 - t0);
-            g->emu_ms = g->emu_ms > 0.0 ? g->emu_ms * 0.9 + emu * 0.1 : emu;
-            present_frame(m, g->rgb, (int)w, (int)h, (int)m->fields);
-            if (m->shot_dir) {
-              for (int k = 0; k < m->shot_n; k++) {
-                if (!m->shot_taken[k] && m->shot_frames[k] == m->fields) {
-                  char path[1024]; snprintf(path, sizeof path, "%s/frame_%06llu.png", m->shot_dir, (unsigned long long)m->fields);
-                  ge_save_png(path, g->rgb, (int)w, (int)h);
-                  m->shot_taken[k] = 1;
-                  machine_log(m, "[shot] %s (%ux%u)\n", path, w, h);
-                }
-              }
-            }
-          }
-        }
-      }
-    } else g->refused++;
+  if (!frame) { machine_fatal(m, "GE packet allocation failed"); return; }
+  const NgeStats* st = nge_dec_stats(g->dec);
+  int drew = st->draws != g->last_draws;
+  // A repeated display with no new GE commands has no new GPU work.
+  // Still drain every decoder packet, process input and respect PSP timing.
+  if (g->valid_picture && !m->force_refresh && !flipped && st->cmds == g->last_cmds) {
+    g->display_repeats++;
+  } else if (eop_submit(g->eop, frame, bytes)) {
+    g->submitted++;
+    read_picture(m, g);
+  } else {
+    g->refused++;
+    if (g->refused <= 5) machine_log(m, "[ge] submission rejected: %s\n", eop_last_error());
   }
-  free(frame);
+  nge_frame_pool_release(g->pool, frame);
+  g->last_draws = st->draws;
+  g->last_cmds = st->cmds;
+  record_rate(m, g, drew);
+  if (!g->valid_picture) return;
+  if (g->redraw) {
+    present_frame(m, g->rgb, g->rw, g->rh, (int)m->fields);
+    g->redraw = 0;
+  }
+  if (m->shot_dir) {
+    for (int k = 0; k < m->shot_n; ++k) {
+      if (!m->shot_taken[k] && m->shot_frames[k] == m->fields) {
+        char path[1024];
+        snprintf(path, sizeof path, "%s/frame_%06llu.png", m->shot_dir, (unsigned long long)m->fields);
+        ge_save_png(path, g->rgb, g->rw, g->rh);
+        m->shot_taken[k] = 1;
+        machine_log(m, "[shot] %s (%dx%d)\n", path, g->rw, g->rh);
+      }
+    }
+  }
 }
 
 static void ge_dispatch_events(HostMachine* m, HostGeList* L) {
@@ -615,6 +691,8 @@ void ge_stats(HostMachine* m, uint64_t* pictures, uint64_t* submitted, uint64_t*
   *pictures = g ? g->pictures : 0; *submitted = g ? g->submitted : 0; *refused = g ? g->refused : 0;
   if (g && g->dec) {
     const NgeStats* st = nge_dec_stats(g->dec);
+    machine_log(m, "[ge] draw_fields=%llu repeats=%llu timeouts=%llu\n",
+        (unsigned long long)g->draw_fields, (unsigned long long)g->display_repeats, (unsigned long long)g->timed_out);
     machine_log(m, "[ge] decoder: cmds=%llu lists=%llu frames=%llu draws=%llu clears=%llu transfers=%llu textures=%llu targets=%llu unsupported=%llu mem_faults=%llu list_errors=%llu\n",
       (unsigned long long)st->cmds, (unsigned long long)st->lists, (unsigned long long)st->frames, (unsigned long long)st->draws,
       (unsigned long long)st->clears, (unsigned long long)st->transfers, (unsigned long long)st->textures, (unsigned long long)st->targets,
@@ -628,6 +706,7 @@ void ge_shutdown(HostMachine* m) {
   present_close(m);
   if (g->eop) eop_close(g->eop);
   if (g->dec) nge_dec_destroy(g->dec);
+  if (g->pool) nge_frame_pool_destroy(g->pool);
   free(g->rgb);
   free(g->xbuf);
   free(g);

@@ -279,11 +279,18 @@ static void process_vblanks(HostMachine* m, uint64_t target_us) {
     m->now_us = m->next_vblank_us;
     m->fields++;
     ge_vblank(m);
-    if (!m->headless) {
-      // real-time pacing at 60 Hz when the window is shown
-      uint64_t target_ms = m->fields * 1000ull / 60ull;
-      uint64_t elapsed = wall_ms() - m->sched_wall0_ms;
-      if (target_ms > elapsed + 2) { usleep((useconds_t)((target_ms - elapsed - 1) * 1000ull)); }
+    if ((!m->headless || m->pace_headless) && m->fields >= m->fast_until) {
+      // Absolute pacing, with bounded catch-up after a shader build or slow frame.
+      struct timespec now;
+      clock_gettime(CLOCK_MONOTONIC, &now);
+      uint64_t ns = (uint64_t)now.tv_sec*1000000000ull + now.tv_nsec;
+      if (!m->pace_deadline_ns || ns > m->pace_deadline_ns + 50000000ull)
+        m->pace_deadline_ns = ns;
+      if (m->pace_deadline_ns > ns) {
+        struct timespec at = {m->pace_deadline_ns / 1000000000ull, m->pace_deadline_ns % 1000000000ull};
+        while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, NULL) == EINTR) {}
+      }
+      m->pace_deadline_ns += 16666667ull;
     }
     // wake vblank waiters
     for (int i = 0; i < HOST_MAX_THREADS; i++) {
@@ -366,7 +373,6 @@ static uint64_t next_event_us(HostMachine* m) {
 
 void machine_schedule(HostMachine* m) {
   uint64_t wall0 = wall_ms();
-  m->sched_wall0_ms = wall0;
   for (;;) {
     if (m->stop) break;
     if (m->timeout_sec > 0 && (wall_ms() - wall0) > (uint64_t)(m->timeout_sec * 1000)) {
