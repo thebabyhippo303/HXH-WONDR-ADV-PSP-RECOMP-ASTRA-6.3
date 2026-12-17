@@ -10,6 +10,12 @@ command -v "$CC" >/dev/null 2>&1 || CC=clang
 HASHI="${HASHI_LIB:-$TOOLS/hashi-lib}"
 LIFT="$ROOT/lift"
 
+# Optional unpacked development packages on machines without system headers.
+if [ -d "$TOOLS/ffmpeg-dev/usr/include/x86_64-linux-gnu" ]; then
+  export C_INCLUDE_PATH="$TOOLS/ffmpeg-dev/usr/include/x86_64-linux-gnu${C_INCLUDE_PATH:+:$C_INCLUDE_PATH}"
+  export LIBRARY_PATH="$TOOLS/ffmpeg-dev/ld${LIBRARY_PATH:+:$LIBRARY_PATH}"
+fi
+
 # Locate Eye of Providence: public repo checkout (v0.1.0, API v3) or the release tree layout.
 EOP="${EOP_DIR:-}"
 if [ -z "$EOP" ]; then
@@ -64,5 +70,6 @@ python3 -B tools/gen_hle_table.py --strings-from host/*.c host/*.h
   "$HASHI/build/components/psp-io/libhashi_psp_io.a" "$HASHI/build/components/psp-cso/libhashi_psp_cso.a" \
   -L"$EOP_LIBDIR" -l"$EOP_LIBNAME" -Wl,-rpath,"$EOP_LIBDIR" \
   -lX11 -lpng16 -lasound -lavcodec -lavutil -lswresample -lm -lpthread -ldl \
-  -o "$ROOT/build/hxh_host"
+  -o "$ROOT/build/hxh_host.$$.tmp"
+mv -f "$ROOT/build/hxh_host.$$.tmp" "$ROOT/build/hxh_host"
 echo "built: $ROOT/build/hxh_host"

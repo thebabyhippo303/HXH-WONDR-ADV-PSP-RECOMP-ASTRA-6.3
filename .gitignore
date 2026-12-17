@@ -35,10 +35,10 @@ __pycache__/
 /build/
 /private/
 /memstick/
-/tools/hashi-lib/
-/tools/eye-of-providence/
+/tools/hashi-lib
+/tools/eye-of-providence
 /tools/*.path
 /host/hle_table.h
-/tools/ppsspp/
-/tools/nimbus-lifter-07/
-/tools/ffmpeg-dev/
+/tools/ppsspp
+/tools/nimbus-lifter-07
+/tools/ffmpeg-dev

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Launch the port. usage: scripts/run.sh /path/to/game.iso [extra host options]
+# Launch the port. Usage: scripts/run.sh /path/to/game.iso [extra host options]
 set -euo pipefail
+umask 077
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${WORK:-$ROOT/work}"
-ISO="${ISO:-${1:-}}"
-[ -n "$ISO" ] && [ -f "$ISO" ] || { echo "usage: $0 /path/to/game.iso [host options]" >&2; exit 1; }
-if [ "${1:-}" = "$ISO" ]; then shift; fi
-ISO="$(cd "$(dirname "$ISO")" && pwd)/$(basename "$ISO")"
+source_disc="${ISO:-}"
+if [[ $# -gt 0 && $1 != --* ]]; then source_disc=$1; shift; fi
+[ -n "$source_disc" ] || source_disc="$WORK/disc.iso"
 BIN="$ROOT/build/hxh_host"
-[ -x "$BIN" ] || { echo "missing $BIN; run scripts/build_host.sh first" >&2; exit 1; }
+[ -x "$BIN" ] || { echo "Build the core first using scripts/build_all.sh or the launcher" >&2; exit 1; }
 mkdir -p "$WORK"
+ISO="$(python3 -IB "$ROOT/scripts/check_disc.py" --elf "$WORK/NPJH50624.elf" --prepare "$WORK" -- "$source_disc")"
 exec "$BIN" \
   --elf "$WORK/NPJH50624.elf" \
   --iso "$ISO" \

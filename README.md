@@ -15,7 +15,7 @@ scripts/build_all.sh "/path/to/Wonder Adventure.iso"
 scripts/run.sh "/path/to/Wonder Adventure.iso"
 ```
 
-Extract a ZIP first. `scripts/check_disc.py` checks the volume size, UMD ID and file extents. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to the built public v0.1.0 tree and `HASHI_LIB` to a built checkout.
+You can pass a ZIP containing the original ISO to both commands. The importer reads one ISO member, checks its full SHA-256 and stages it as `work/disc.iso`. It leaves existing discs alone. `scripts/check_disc.py` checks the volume size, UMD ID, encrypted EBOOT digest and file extents. The runner verifies the prepared ELF on every launch. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to the built public v0.1.0 tree and `HASHI_LIB` to a built checkout.
 
 Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You may set `PPSSPP` to an existing AppRun or `HXH_ELF` to an already prepared, matching NPJH-50624 ELF. The executable is fixed-address. The native game runs without PPSSPP. Rebuild with `scripts/build_all.sh ISO --force`.
 
@@ -52,6 +52,7 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+24 min** — A fresh checkout of 0086cc8 built from the ISO using prebuilt dependencies and reproduced the original ELF and compiled object hashes. Continue loaded the 17,408-byte save into Story Mode.
 - **T+28 min** — Verified a Japanese nickname in the written data, overwrote a test slot, compared its backup byte-for-byte to the previous file and reloaded into Chapter 01 in a new process.
 - **T+30 min** — Cleared the running-jump lesson and reached the fishing-rod explanation. The 9,100-field replay and both save checks passed at T+31 min.
+- **T+33 min** — Imported the original ZIP, confirmed the resulting ISO was byte-identical and rebuilt the host. A truncated test copy was rejected.
 
 ## License and credits
 

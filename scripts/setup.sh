@@ -17,7 +17,8 @@ fi
 HASHI="${HASHI_LIB:-$TOOLS/hashi-lib}"
 if [ ! -d "$HASHI/.git" ]; then
   echo "== cloning hashi-lib"
-  git clone --depth 1 https://github.com/thebabyhippo303/hashi-lib.git "$HASHI"
+  git clone https://github.com/thebabyhippo303/hashi-lib.git "$HASHI"
+  git -C "$HASHI" checkout --detach 7a2ee66aabcb1857e656ccbad5ac2f5701ded2de
 fi
 if [ ! -f "$HASHI/build/components/psp-io/libhashi_psp_io.a" ] || [ ! -f "$HASHI/build/components/psp-cso/libhashi_psp_cso.a" ]; then
   echo "== building hashi-lib"
@@ -27,7 +28,8 @@ fi
 
 # Standalone PPSSPP is only used to prepare a local executable. A user can
 # supply an existing ELF instead. The AppImage is verified before extraction.
-if [ -z "${HXH_ELF:-}" ] && { [ ! -s "$ROOT/work/NPJH50624.elf" ] || [ "${1:-}" = --force ]; }; then
+WORK="${WORK:-$ROOT/work}"
+if [ -z "${HXH_ELF:-}" ] && { [ ! -s "$WORK/NPJH50624.elf" ] || [ "${1:-}" = --force ]; }; then
   for c in xvfb-run xauth timeout; do need "$c"; done
   if [ -z "${PPSSPP:-}" ]; then
     PPSSPP="$TOOLS/ppsspp/squashfs-root/AppRun"
