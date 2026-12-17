@@ -1,6 +1,20 @@
 # Hunter × Hunter: Wonder Adventure · PSP to Linux
 
-A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates your executable to C. This host links the resulting object with [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) and [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence). You supply your own disc. No game assets or translated game code are distributed here.
+A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates your executable to C. This host links the resulting object with [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) and [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence). You supply your own disc. The repository includes no disc image, extracted game files or translated game code.
+
+[Build and play](#build-and-play) · [Launcher](#launcher) · [Practice](#practice) · [Controls](#controls) · [Replay these scenes](#replay-the-first-area)
+
+## Chapter 1 gameplay
+
+<p align="center">
+  <a href="docs/screenshots/running-jump.png"><img src="docs/screenshots/running-jump.png" width="49%" alt="Gon clears a gap between two grassy ledges with a running jump"></a>
+  <a href="docs/screenshots/rod-target.png"><img src="docs/screenshots/rod-target.png" width="49%" alt="Gon aims his fishing rod at a branch high on the cliff, with the pink targeting ring locked on"></a>
+  <br>
+  <a href="docs/screenshots/first-battle.png"><img src="docs/screenshots/first-battle.png" width="49%" alt="Gon strikes the pink creature in the first forest battle"></a>
+  <a href="docs/screenshots/weighted-switch.png"><img src="docs/screenshots/weighted-switch.png" width="49%" alt="Gon pushes a wooden crate onto the weighted switch"></a>
+</p>
+
+Captured directly from the Linux port at **2× resolution (960 × 544)** during the [Chapter 1 replay](#replay-the-first-area). Select a screenshot to open it at full size.
 
 **Verified so far** — boot, title, New Game, save and Continue across launches, Chapter 1 selection, the forest, running jumps, fishing-rod swing, pressure plate, both tutorial battles, the gate opening and pushing the crate onto the weighted switch. The host produces music and effect PCM. ALSA file capture verified stereo signal and volume scaling. Speaker output has not been assessed. The movie decoder was checked separately. Story-triggered movie playback, full progression and multiplayer are unverified. Some imported services remain partial.
 
@@ -13,6 +27,10 @@ git clone https://github.com/thebabyhippo303/HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3.
 cd HXH-WONDR-ADV-PSP-RECOMP-ASTRA-6.3
 scripts/launcher.sh "/path/to/Wonder Adventure.zip"
 ```
+
+### Launcher
+
+![The GTK launcher with the disc verified, 2× resolution selected, and Play and Practice available](docs/screenshots/launcher.png)
 
 To create a local desktop shortcut after setup, run `scripts/desktop.py` in the checkout. An optional directory argument chooses where the entry goes. The icon comes from the selected disc. Run it again if you relocate the checkout.
 
