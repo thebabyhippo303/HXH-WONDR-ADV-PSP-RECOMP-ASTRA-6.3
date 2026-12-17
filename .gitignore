@@ -43,4 +43,6 @@ __pycache__/
 /host/hle_table.h
 /tools/ppsspp
 /tools/nimbus-lifter-07
+/tools/nimbus-lifter-07-verified
+/tools/.kit-*
 /tools/ffmpeg-dev

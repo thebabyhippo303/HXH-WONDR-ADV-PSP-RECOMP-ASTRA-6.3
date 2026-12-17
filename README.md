@@ -18,6 +18,8 @@ Choose your disc with **Browse**, click **Build** once, then **Play**. The cover
 
 For command-line use, run `scripts/build_all.sh "/path/to/game.iso"` once and `scripts/run.sh "/path/to/game.iso"` to play. You can pass a ZIP containing the original ISO to either command. The importer reads one ISO member, checks its full SHA-256 and stages it as `work/disc.iso`. It leaves existing discs alone. `scripts/check_disc.py` checks the volume size, UMD ID, encrypted EBOOT digest and file extents. The runner verifies the prepared ELF on every launch. Setup locates or fetches the separate compiler, I/O and renderer dependencies. A fresh renderer build takes time. With existing installations, set `NIMBUS_LIFTER` to Kit 07, `EOP_DIR` to a built public [astra-6.3](https://github.com/thebabyhippo303/eye-of-providence/tree/astra-6.3) tree and `HASHI_LIB` to a built checkout.
 
+The public Kit 07 commit appended a UNI reference to its README after its checksums were sealed. When fetching that revision, setup retains the full page as `README.github.md` and stages the original README that the checksum manifest expects. All 215 entries must pass the upstream SHA-256 checks. Existing checkouts are left unchanged.
+
 Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You may set `PPSSPP` to an existing AppRun or `HXH_ELF` to an already prepared, matching NPJH-50624 ELF. The executable is fixed-address. The native game runs without PPSSPP. Rebuild with `scripts/build_all.sh ISO --force`.
 
 ## Practice
@@ -101,6 +103,7 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+97–106 min** — Reached combat through live input, defeated two enemies and operated the weighted switch. The separate, shorter scripted route reproduced both enemy defeats.
 - **T+111 min** — Ran the public combat replay from an empty save root. The 19,040-field story segment logged zero submissions refused, GE memory faults, unsupported records, list errors and audio write errors. The overwrite and Continue checks also passed.
 - **T+118 min** — Decoded the disc's PSMF stream through both native paths. All 4,196 RGBA frames matched the FFmpeg reference as one SHA-256 digest. Both paths decoded 3,017 ATRAC3plus packets. The small ring test exercised 1,773 callbacks and 794 wraps.
+- **T+132 min** — Reproduced and resolved the documentation checksum mismatch in the pinned public Kit 07 packaging. The compiler, its verifier and its manifest remain unchanged.
 
 ## License and credits
 

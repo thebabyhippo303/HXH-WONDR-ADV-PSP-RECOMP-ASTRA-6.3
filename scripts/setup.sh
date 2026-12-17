@@ -55,12 +55,10 @@ if [ -z "$LIFTER" ]; then
     if [ -x "$cand/nimbus-lift" ]; then LIFTER="$cand"; break; fi
   done
 fi
-if [ ! -x "$LIFTER/nimbus-lift" ]; then
-  if [ -n "$LIFTER" ]; then echo 'NIMBUS_LIFTER is not executable' >&2; exit 1; fi
-  LIFTER="$TOOLS/nimbus-lifter-07"
-  git clone https://github.com/thebabyhippo303/Nimbus-Lifter.git "$LIFTER"
-  git -C "$LIFTER" checkout --detach adb48c039193a2c6a28f7df4abcf53e9278c8f44
-  chmod +x "$LIFTER/nimbus-lift" "$LIFTER/nimbus-probe"
+if [ -n "$LIFTER" ]; then
+  LIFTER="$(python3 -IB "$ROOT/scripts/prepare_kit.py" "$TOOLS" "$LIFTER")"
+else
+  LIFTER="$(python3 -IB "$ROOT/scripts/prepare_kit.py" "$TOOLS")"
 fi
 "$LIFTER/nimbus-lift" --verify
 realpath "$LIFTER" > "$TOOLS/lifter.path"
