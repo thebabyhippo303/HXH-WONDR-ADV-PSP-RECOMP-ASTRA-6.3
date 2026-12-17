@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from routes import CONTINUE, FOREST, NEW, SWITCH
+from routes import CONTINUE, NEW, SWITCH, VICTORY
 
 
 def run(iso, out, name, route, frames, shots, *args):
@@ -39,7 +39,9 @@ def run(iso, out, name, route, frames, shots, *args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path)
-    parser.add_argument("--saves-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--saves-only", action="store_true")
+    mode.add_argument("--combat", action="store_true", help="play both fights through the second gate")
     args = parser.parse_args()
     iso = args.iso.resolve()
     base = ROOT / "work"
@@ -52,6 +54,9 @@ def main():
         route, fields = SWITCH, 12800
         shots = [1650, 2260, 2530, 6980, 7230, 7770, 8290, 8500, 9020,
                  9820, 9970, 10040, 11080, 11150, 11220, 12270, 12430, 12570]
+    if args.combat:
+        route, fields = VICTORY, 19040
+        shots.extend([13850, 14690, 15380, 16460, 16800, 17530, 18150, 18420, 18690, 18960])
     run(iso, out, "story", route, fields, shots, "--nickname", "アストラ")
     slot = out / "test/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN"
     initial = slot.read_bytes()

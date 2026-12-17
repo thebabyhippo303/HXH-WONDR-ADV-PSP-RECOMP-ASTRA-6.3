@@ -22,7 +22,7 @@ SAVE = WORK / "memstick/memstick/SAVEDATA"
 sys.path.insert(0, str(ROOT / "scripts"))
 from check_disc import check, check_elf, prepare, ERRORS
 sys.path.insert(0, str(ROOT / "tools"))
-from routes import LESSONS, SWITCH, until
+from routes import LESSONS, VICTORY, until
 
 SCALES = (1, 2, 3, 4, 6, 8)
 WINDOWS = ("480x272", "960x544", "1280x720", "1440x816", "1920x1080", "2560x1440")
@@ -503,7 +503,7 @@ class Launcher(Gtk.Window):
                 return
             args[args.index("--scale")+1] = "1"
             args.extend(["--memstick", folder, "--log", folder / "run.log",
-                         "--route", until(SWITCH, field), "--fast-until", str(field),
+                         "--route", until(VICTORY, field), "--fast-until", str(field),
                          "--scale-at", f"{field-30}:{s['scale']}"])
         if s["fullscreen"]:
             args.append("--fullscreen")

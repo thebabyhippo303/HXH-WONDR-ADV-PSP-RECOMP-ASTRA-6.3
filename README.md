@@ -2,7 +2,7 @@
 
 A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates your executable to C. This host links the resulting object with [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) and [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence). You supply your own disc. No game assets or translated game code are distributed here.
 
-**Verified so far** — boot, title, New Game, save and Continue across launches, Chapter 1 selection, the first forest, jumping up ledges and dashing. The host produces music and effect PCM. ALSA file capture verified stereo signal and volume scaling. Speaker output has not been assessed. Full progression, movies and multiplayer are unverified. Some imported services remain partial.
+**Verified so far** — boot, title, New Game, save and Continue across launches, Chapter 1 selection, the forest, running jumps, fishing-rod swing, pressure plate, both tutorial battles, the gate opening and pushing the crate onto the weighted switch. The host produces music and effect PCM. ALSA file capture verified stereo signal and volume scaling. Speaker output has not been assessed. Full progression, movies and multiplayer are unverified. Some imported services remain partial.
 
 ## Build and play
 
@@ -22,7 +22,7 @@ Executable preparation uses PPSSPP v2.0.1 externally in a temporary home. You ma
 
 ## Practice
 
-**Play** opens the game normally. **Practice** offers the forest path, running jump, fishing rod, pressure plate and the route beyond the barrier. Choose a lesson to start a separate session. The host runs the game from boot with recorded controller input at high speed. Take over when **YOUR TURN** appears. The fast section runs muted at 1× and switches to your chosen scale just before handoff.
+**Play** opens the game normally. **Practice** offers the forest path, running jump, fishing rod, pressure plate, the route beyond the barrier, the first fight, the guard lesson and the opened gate. Choose a lesson to start a separate session. The host runs the game from boot with recorded controller input at high speed. Take over when **YOUR TURN** appears. The fast section runs muted at 1× and switches to your chosen scale just before handoff.
 
 Practice saves and logs are separate from the regular story. Look under `work/practice/session-*`. Each launch starts fresh. The game supplies every scene and runs its own logic throughout the replay.
 
@@ -53,6 +53,8 @@ The default save is in `work/memstick/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN`.
 ## Replay the first area
 
 Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script creates an isolated save root, starts a story, climbs two ledges, runs across the gap, swings across the next valley with the rod, lowers the stone barrier, then checks a save overwrite and a Continue in separate processes. It uses ALSA's null output. It requires a filesystem with hard links for the backup check. Local screenshots and logs go under `work/replay-*`. Inspect the running jump at field 8290, the CLEAR banner at 8500, the rod lock at 9820, the swing at 9970, the landing confirmation at 11220, the pressure plate at 12270, the falling barrier at 12430 and the reloaded chapter at 2700. The counter checks alone cannot tell you what is on screen.
+
+Add `--combat` to run through both encounters. Check 15380 for the first opponent, 16800 for the defense lesson, 18150 for the second encounter, 18690 for the gate falling and 18960 for CLEAR. Hold Q to target, use A to rush and hold X to guard.
 
 ### Input files
 
@@ -92,6 +94,8 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+79 min** — Checked all 1,040,384 samples from a shorter capture at half volume against the full-volume output. Verified manual pause and loss of focus resume on the same field.
 - **T+84 min** — Recorded and replayed the rod crossing. All 86 controller events and seven sampled PNGs matched the original run.
 - **T+91 min** — Verified the Practice button, separate save and live keyboard control. At the rod checkpoint, equipped, locked onto the branch and swung using live input.
+- **T+97–106 min** — Reached combat through live input, defeated two enemies and operated the weighted switch. The separate, shorter scripted route reproduced both enemy defeats.
+- **T+111 min** — Ran the public combat replay from an empty save root. The 19,040-field story segment logged zero submissions refused, GE memory faults, unsupported records, list errors and audio write errors. The overwrite and Continue checks also passed.
 
 ## License and credits
 

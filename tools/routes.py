@@ -49,6 +49,35 @@ SWITCH = ROPE + [
 ]
 
 
+FIGHT = SWITCH + [
+    "13250-13283:WEST+R", "13284-13349:NORTH+R", "13350-13575:NORTH",
+    "13274-13286:CROSS", "13398-13409:CROSS", "13486-13497:CROSS",
+    "13635-13661:WEST", "13760-13784:WEST", "13880-13965:NORTH",
+    "14080-14101:WEST+NORTH", "14102-14157:NORTH", "14250-14279:WEST",
+    "14340-14356:WEST+NORTH", "14357-14660:NORTH",
+] + advance(14720, 15120, 89)
+
+
+def rush(start, count):
+    actions = []
+    for n in range(count):
+        f = start + n*160
+        actions.append(f"{f}-{f+35}:NORTH")
+        for t in range(f+21, f+111, 15):
+            actions.append(f"{t}-{t+8}:SQUARE")
+        actions.append(f"{f+118}-{f+144}:TRIANGLE")
+    return actions
+
+
+GUARD = FIGHT + [
+    "15200-15220:NORTH+EAST", "15225-15284:NORTH", "15310-15325:L"
+] + rush(15330, 9) + [
+    "16850-16867:CIRCLE", "16960-16973:CIRCLE", "17070-17080:CIRCLE",
+    "17180-17200:L", "17240-17540:CIRCLE",
+]
+VICTORY = GUARD + rush(17570, 9)
+
+
 # Take over between game actions. No save state or game executable is included.
 LESSONS = [
     ("Forest path", 6900, "Move with I J K L and jump with Space."),
@@ -56,6 +85,9 @@ LESSONS = [
     ("Fishing rod", 9570, "Equip with Down, press S and aim up and right. Cast with S when the ring turns pink."),
     ("Pressure plate", 12090, "Stand on the floor switch to lower the barrier."),
     ("Beyond the barrier", 12840, "Cross the ravine and climb up the other side."),
+    ("First fight", 15100, "Lock on with Q. Attack with A, charge with S and hold X to guard."),
+    ("Guard lesson", 17050, "Hold X to guard. Press Q to lock on and use A for a rush attack."),
+    ("After the fight", 19040, "The stone gate has opened. Look for the crate and the weighted switch."),
 ]
 
 
