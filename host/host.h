@@ -142,9 +142,11 @@ typedef struct HostMachine {
   uint32_t pad_buttons;           // live pad state (keyboard)
   HxhButtons controller;
   int disable_gamepad;
-  uint32_t route_mask;            // scripted pad state for current field
-  struct RouteEntry { uint64_t start, end; uint32_t mask; } route[128];
-  int route_n;
+  HxhButtons sample;
+  struct RouteEntry { uint64_t start, end; uint32_t mask; int lx, ly; } *route;
+  unsigned route_begin, route_n, route_cap;
+  uint64_t route_end, record_first, record_length;
+  FILE* record;
 
   // ge callback data
   uint32_t ge_signal_entry, ge_finish_entry;
@@ -208,4 +210,7 @@ void present_init(HostMachine* m);
 void present_frame(HostMachine* m, const uint8_t* rgba, int w, int h, int field);
 void present_pump(HostMachine* m);
 void present_close(HostMachine* m);
-uint32_t input_current(HostMachine* m);
+int input_file(HostMachine* m, const char* path);
+int input_spec(HostMachine* m, const char* text, int pad);
+void input_sample(HostMachine* m);
+void input_close(HostMachine* m);

@@ -48,6 +48,12 @@ The default save is in `work/memstick/memstick/SAVEDATA/NPJH50624DAT0/DATA.BIN`.
 
 Run `python3 tests/replay.py "/path/to/game.iso"` after the build. The script creates an isolated save root, starts a story, climbs two ledges, runs across the gap, swings across the next valley with the rod, lowers the stone barrier, then checks a save overwrite and a Continue in separate processes. It uses ALSA's null output. It requires a filesystem with hard links for the backup check. Local screenshots and logs go under `work/replay-*`. Inspect the running jump at field 8290, the CLEAR banner at 8500, the rod lock at 9820, the swing at 9970, the landing confirmation at 11220, the pressure plate at 12270, the falling barrier at 12430 and the reloaded chapter at 2700. The counter checks alone cannot tell you what is on screen.
 
+### Input files
+
+The host reads the Nimbus single-player PSP text format. Use `--record-input work/first.input` to record your own play. Choose a new filename for each recording. Replay with `--input work/first.input` using the same game settings and initial save state. The replay script above creates separate files for story, overwrite and Continue. To protect existing saves, point `--memstick` at a new test directory when replaying a New Game sequence.
+
+Each line is `FIELD BUTTONS [LENGTH [LX LY]]`. Length defaults to six fields. Use `+N` for a relative start, `+` to combine buttons and `0x0` to move the analog stick without a button. The neutral stick position is 128,128. For example, `150 CIRCLE 11` dismisses the first notice and `+1300 START 11` presses Start at field 1450. Live input resumes after the last scripted event. `--fast-until N` runs the intro uncapped and muted until field N.
+
 ## Performance
 
 The compact F1 display shows the number of display fields with **new GE draws** per second, the field rate, average interval between drawing fields and the actual renderer readback size. Identical images drawn again by the game still count as draws. An unchanged display with no new GE commands reuses the last picture. The host still polls input and runs the game on those fields.
@@ -78,6 +84,7 @@ Clock started on 2026-12-17 at 12:02:29 UTC. Comparison milestone is 200 minutes
 - **T+67–70 min** — Locked onto the branch, swung across the ravine and jumped onto the opposite ledge. Tested the SDL3 input bridge using a virtual gamepad. Physical controllers remain unverified.
 - **T+74 min** — Lowered the stone barrier using the first pressure plate. Captured 110.71 seconds of 44.1 kHz stereo from the game through the ALSA file device.
 - **T+79 min** — Checked all 1,040,384 samples from a shorter capture at half volume against the full-volume output. Verified manual pause and loss of focus resume on the same field.
+- **T+84 min** — Recorded and replayed the rod crossing. All 86 controller events and seven sampled PNGs matched the original run.
 
 ## License and credits
 

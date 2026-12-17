@@ -1350,13 +1350,8 @@ int hle_call(NimbusPspCtx* c, uint32_t nid) {
   case H_sceCtrlReadBufferPositive: {
     uint32_t buf = A0; int n = (int)A1;
     if (!buf) RET(0);
-    uint32_t pad = input_current(m);
-    uint32_t btns = pad & 0xffff;
-    int dx = !!(pad & (1u<<17)) - !!(pad & (1u<<19));
-    int dy = !!(pad & (1u<<18)) - !!(pad & (1u<<16));
-    int magnitude = dx && dy ? 90 : 127;
-    int lx = (dx || dy) ? 128+dx*magnitude : m->controller.lx;
-    int ly = (dx || dy) ? 128+dy*magnitude : m->controller.ly;
+    uint32_t btns = m->sample.buttons;
+    int lx = m->sample.lx, ly = m->sample.ly;
     if (btns && (m->hle_trace || getenv("HXH_BUTTON_LOG"))) machine_log(m, "[ctrl] ReadBufferPositive buttons=%08x field=%llu\n", btns, (unsigned long long)m->fields);
     for (int i = 0; i < n && i < 4; i++) {
       wr32(m, buf + i * 16, (uint32_t)m->now_us);

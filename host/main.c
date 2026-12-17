@@ -7,47 +7,6 @@
 #include "host.h"
 #include "audio.h"
 
-static uint32_t button_mask(const char* s) {
-  uint32_t m = 0;
-  char buf[256]; strncpy(buf, s, sizeof buf - 1); buf[sizeof buf - 1] = 0;
-  char* sv2 = NULL; for (char* tok = strtok_r(buf, "+|, ", &sv2); tok; tok = strtok_r(NULL, "+|, ", &sv2)) {
-    if (!strcasecmp(tok, "CROSS")) m |= 0x4000;
-    else if (!strcasecmp(tok, "CIRCLE")) m |= 0x2000;
-    else if (!strcasecmp(tok, "SQUARE")) m |= 0x8000;
-    else if (!strcasecmp(tok, "TRIANGLE")) m |= 0x1000;
-    else if (!strcasecmp(tok, "START")) m |= 0x8;
-    else if (!strcasecmp(tok, "SELECT")) m |= 0x1;
-    else if (!strcasecmp(tok, "UP")) m |= 0x10;
-    else if (!strcasecmp(tok, "RIGHT")) m |= 0x20;
-    else if (!strcasecmp(tok, "DOWN")) m |= 0x40;
-    else if (!strcasecmp(tok, "LEFT")) m |= 0x80;
-    else if (!strcasecmp(tok, "NORTH")) m |= 1u<<16;
-    else if (!strcasecmp(tok, "EAST")) m |= 1u<<17;
-    else if (!strcasecmp(tok, "SOUTH")) m |= 1u<<18;
-    else if (!strcasecmp(tok, "WEST")) m |= 1u<<19;
-    else if (!strcasecmp(tok, "L")) m |= 0x100;
-    else if (!strcasecmp(tok, "R")) m |= 0x200;
-  }
-  return m;
-}
-
-static void parse_route(HostMachine* m, const char* spec) {
-  char buf[4096]; strncpy(buf, spec, sizeof buf - 1); buf[sizeof buf - 1] = 0;
-  char* sv = NULL; for (char* item = strtok_r(buf, ";", &sv); item; item = strtok_r(NULL, ";", &sv)) {
-    while (*item == ' ') item++;
-    char* colon = strchr(item, ':');
-    if (!colon) continue;
-    *colon = 0;
-    unsigned long long a = 0, b = 0;
-    if (sscanf(item, "%llu-%llu", &a, &b) != 2) { b = a = strtoull(item, NULL, 10); }
-    if (m->route_n < 128) {
-      m->route[m->route_n].start = a; m->route[m->route_n].end = b;
-      m->route[m->route_n].mask = button_mask(colon + 1);
-      m->route_n++;
-    }
-  }
-}
-
 static int parse_nickname(HostMachine* m, const char* text) {
   iconv_t converter = iconv_open("UTF-16LE", "UTF-8");
   if (converter == (iconv_t)-1) return 0;
@@ -69,8 +28,21 @@ int main(int argc, char** argv) {
   const char* iso_path = NULL;
   const char* memstick = "memstick";
   const char* log_path = "host.log";
-  const char* route = NULL;
+  const char* record_path = NULL;
   const char* nickname = "Nimbus";
+  if (argc == 2 && !strcmp(argv[1],"--help")) {
+    puts("Wonder Adventure for Linux\n"
+         "  scripts/run.sh DISC [--nickname NAME] [--scale 1|2|3|4|6|8] [--window WxH]\n"
+         "    [--fullscreen] [--no-hud] [--volume 0..100] [--no-audio] [--no-gamepad]\n"
+         "    [--background-play] [--memstick ROOT] [--log FILE]\n"
+         "  Replay options\n"
+         "    --route 'START-END:BUTTONS;...'  --input FILE  --pad FIELD:BUTTONS[:LEN]\n"
+         "    --record-input NEWFILE  --fast-until FIELD  --frames LIMIT\n"
+         "  Diagnostics\n"
+         "    --headless [--pace]  --stats-from FIELD  --shots A,B --shot-dir DIR\n"
+         "    --scale-at FIELD:SCALE  --force-refresh  --trace  --verbose  --timeout SECONDS");
+    return 0;
+  }
   machine_init(m);
 
   for (int i = 1; i < argc; i++) {
@@ -118,13 +90,23 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--no-hud")) m->start_hud = 0;
     else if (!strcmp(argv[i], "--frames") && i + 1 < argc) m->max_frames = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--timeout") && i + 1 < argc) m->timeout_sec = atof(argv[++i]);
-    else if (!strcmp(argv[i], "--route") && i + 1 < argc) route = argv[++i];
+    else if (!strcmp(argv[i], "--route") && i+1 < argc) {
+      if (!input_spec(m,argv[++i],0)) return 2;
+    }
+    else if (!strcmp(argv[i], "--pad") && i+1 < argc) {
+      if (!input_spec(m,argv[++i],1)) return 2;
+    }
+    else if (!strcmp(argv[i], "--input") && i+1 < argc) {
+      if (!input_file(m,argv[++i])) return 2;
+    }
+    else if (!strcmp(argv[i], "--record-input") && i+1 < argc) record_path = argv[++i];
     else if (!strcmp(argv[i], "--nickname") && i + 1 < argc) nickname = argv[++i];
     else if (!strcmp(argv[i], "--shots") && i + 1 < argc) {
       char buf[1024]; strncpy(buf, argv[++i], sizeof buf - 1); buf[sizeof buf - 1] = 0;
       for (char* t = strtok(buf, ","); t && m->shot_n < 64; t = strtok(NULL, ",")) m->shot_frames[m->shot_n++] = strtoull(t, NULL, 10);
     }
     else if (!strcmp(argv[i], "--shot-dir") && i + 1 < argc) m->shot_dir = argv[++i];
+    else { fprintf(stderr, "Unknown option or missing value: %s\n", argv[i]); return 2; }
   }
   if (m->scale < 1 || m->scale > 8 || m->scale == 5 || m->scale == 7) {
     fprintf(stderr, "Choose scale 1,2,3,4,6 or 8\n");
@@ -141,7 +123,12 @@ int main(int argc, char** argv) {
   }
   m->logf = fopen(log_path, "w");
   if (!m->logf) m->logf = stderr;
-  if (route) parse_route(m, route);
+  if (record_path) {
+    m->record = fopen(record_path, "wx");
+    if (!m->record) { perror(record_path); return 2; }
+    fputs("# FIELD BUTTONS LEN LX LY\n", m->record);
+  }
+  input_sample(m);
   if (m->shot_dir) mkdir(m->shot_dir, 0775);
   machine_log(m, "== Nimbus test host NPJH50624 Hunter x Hunter (kit07 + hashi-lib + Eye of Providence) ==\n");
   if (machine_load_program(m) != 0) { machine_fatal(m, "nimbus_psp_get_module failed"); goto done; }
@@ -181,6 +168,7 @@ int main(int argc, char** argv) {
   machine_schedule(m);
 
 done:
+  input_close(m);
   { uint64_t pic=0, sub=0, ref=0; ge_stats(m, &pic, &sub, &ref);
   machine_log(m, "== exit code=%d fields=%llu frames_drawn=%llu submitted=%llu refused=%llu ==\n",
               m->stop_code, (unsigned long long)m->fields,

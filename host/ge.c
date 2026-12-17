@@ -178,7 +178,7 @@ void present_init(HostMachine* m) {
   XMapWindow(g->dpy, g->win);
   XFlush(g->dpy);
   g->has_win = g->focused = 1;
-  if (!m->disable_gamepad && !m->route_n) {
+  if (!m->disable_gamepad) {
     g->pad = hxh_pad_open();
     if (!g->pad) machine_log(m, "[input] SDL3 unavailable, using keyboard\n");
   }
@@ -438,7 +438,7 @@ void present_frame(HostMachine* m, const uint8_t* rgba, int w, int h, int field)
     }
   }
   if (g->hud) draw_hud(m);
-  int paused = g->paused || (!g->focused && m->pause_unfocused && !m->route_n);
+  int paused = g->paused || (!g->focused && m->pause_unfocused && m->fields > m->route_end);
   const char* message = paused ? (g->paused ? "PAUSED   P TO RESUME" : "PAUSED") :
                         (g_now_ms() < g->notice_until ? g->notice : NULL);
   if (message) {
@@ -461,14 +461,6 @@ void present_close(HostMachine* m) {
   XDestroyWindow(g->dpy, g->win);
   XCloseDisplay(g->dpy);
   g->has_win = 0;
-}
-
-uint32_t input_current(HostMachine* m) {
-  uint32_t mask = m->pad_buttons | m->controller.buttons;
-  for (int i = 0; i < m->route_n; i++) {
-    if (m->fields >= m->route[i].start && m->fields <= m->route[i].end) mask |= m->route[i].mask;
-  }
-  return mask;
 }
 
 /* ---- GE lifecycle ---- */
@@ -612,11 +604,11 @@ void ge_vblank(HostMachine* m) {
     g->notice_until = 0;
     g->redraw = 1;
   }
-  if (g->has_win && (g->paused || (!g->focused && m->pause_unfocused && !m->route_n))) {
+  if (g->has_win && (g->paused || (!g->focused && m->pause_unfocused && m->fields > m->route_end))) {
     machine_log(m, "[host] paused field=%llu\n", (unsigned long long)m->fields);
     audio_reset_output();
     g->redraw = 1;
-    while (!m->stop && (g->paused || (!g->focused && m->pause_unfocused && !m->route_n))) {
+    while (!m->stop && (g->paused || (!g->focused && m->pause_unfocused && m->fields > m->route_end))) {
       if (g->redraw && g->rgb) present_frame(m, g->rgb, g->rw, g->rh, (int)m->fields);
       g->redraw = 0;
       struct timespec pause_delay = {0, 16000000};
@@ -637,6 +629,7 @@ void ge_vblank(HostMachine* m) {
       g->pad_connected = !!name;
     }
   }
+  input_sample(m);
   for (int i = 0; i < m->scale_count; ++i)
     if (m->scales[i].field == m->fields) present_set_scale(m, m->scales[i].scale);
   if (m->stop || !g->eop) return;

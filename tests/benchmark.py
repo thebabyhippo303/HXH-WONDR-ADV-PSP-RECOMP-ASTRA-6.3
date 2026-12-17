@@ -7,7 +7,8 @@ import re
 import subprocess
 import tempfile
 
-from replay import FOREST, ROOT
+from replay import ROOT
+from routes import FOREST
 
 
 def main():

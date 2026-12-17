@@ -70,7 +70,7 @@ python3 -B tools/gen_hle_table.py --strings-from host/*.c host/*.h
   -I"$NIMBUS_HLE_INC" \
   -I"$EOP_INC" -I"$EOP_INC/providence" \
   -I"$HASHI/components/psp-io/include" \
-  "$ROOT/host/main.c" "$ROOT/host/machine.c" "$ROOT/host/hle.c" "$ROOT/host/ge.c" "$ROOT/host/sas.c" "$ROOT/host/audio.c" "$ROOT/host/atrac.c" \
+  "$ROOT/host/main.c" "$ROOT/host/input.c" "$ROOT/host/machine.c" "$ROOT/host/hle.c" "$ROOT/host/ge.c" "$ROOT/host/sas.c" "$ROOT/host/audio.c" "$ROOT/host/atrac.c" \
   "$LIFT/source/lifted.o" "$ROOT/build/gamepad.o" \
   "$GE/ge_decoder.c" "$GE/ge_ops.c" "$GE/ge_validate.c" "$GE/ge_vtx.c" "$GE/tex_decode.c" "$GE/tex_key.c" \
   "$HASHI/build/components/psp-io/libhashi_psp_io.a" "$HASHI/build/components/psp-cso/libhashi_psp_cso.a" \

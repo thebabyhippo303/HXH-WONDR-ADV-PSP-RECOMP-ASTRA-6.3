@@ -9,6 +9,7 @@ if [[ $# -gt 0 && $1 != --* ]]; then source_disc=$1; shift; fi
 [ -n "$source_disc" ] || source_disc="$WORK/disc.iso"
 BIN="$ROOT/build/hxh_host"
 [ -x "$BIN" ] || { echo "Build the core first using scripts/build_all.sh or the launcher" >&2; exit 1; }
+if [[ $# -eq 1 && $1 = --help ]]; then exec "$BIN" --help; fi
 mkdir -p "$WORK"
 ISO="$(python3 -IB "$ROOT/scripts/check_disc.py" --elf "$WORK/NPJH50624.elf" --prepare "$WORK" -- "$source_disc")"
 exec "$BIN" \

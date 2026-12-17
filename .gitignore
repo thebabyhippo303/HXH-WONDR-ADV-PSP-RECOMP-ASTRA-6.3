@@ -17,6 +17,8 @@
 *.mp4
 *.wav
 *.pcm
+*.raw
+*.input
 *.log
 *.dump
 *.core
