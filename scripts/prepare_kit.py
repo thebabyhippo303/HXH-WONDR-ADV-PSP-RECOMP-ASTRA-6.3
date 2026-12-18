@@ -1,79 +1,49 @@
 #!/usr/bin/env python3
-"""Materialize a local Kit 07 install without changing the upstream checkout."""
+"""Materialize a local Kit 07 install without changing the upstream checkout.
+
+The pinned Nimbus Lifter commit verifies itself (nimbus-lift --verify checks
+every file against its SHA256SUMS), so a clone at that commit is used as is.
+An explicit installation (NIMBUS_LIFTER) is used when it passes its own
+verifier. A copy staged by an earlier version of this script (from adb48c0,
+whose README line in SHA256SUMS was stale) is replaced."""
 import argparse
-import hashlib
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 
-REV = "adb48c039193a2c6a28f7df4abcf53e9278c8f44"
-SUMS = "b2c40739d94f62ee324f0e431da42d2bf8dc50cd8d7c4a3820357ef173e05563"
-PUBLIC = "d07a285038bfe8e7b288c1ae0334d40a07cb69a04aab3ba9fc90586eb3534745"
-ORIGINAL = "1552af456c6e54fd40e40a97897fd80e47bc34e687ea83bba648b5d53c8bce82"
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
+REV = "709d190520b044e1b854244da6dfda9199e1de8b"
+URL = "https://github.com/thebabyhippo303/Nimbus-Lifter.git"
 
 
 def verify(root):
-    if digest((root / "SHA256SUMS").read_bytes()) != SUMS:
-        raise ValueError("Unexpected Kit 07 checksum manifest.")
-    subprocess.run(["sha256sum", "--check", "--quiet", "--strict", "SHA256SUMS"],
-                   cwd=root, check=True, stdout=sys.stderr)
+    if not (root / "nimbus-lift").is_file():
+        raise ValueError(f"Missing nimbus-lift in {root}.")
+    subprocess.run([str(root / "nimbus-lift"), "--verify"], check=True, stdout=sys.stderr)
 
 
 def prepare(tools, source):
     tools = tools.resolve()
     target = tools / "nimbus-lifter-07-verified"
-    if source:
+    if source and source.resolve() != target:   # the staged copy itself is handled below
         source = source.resolve()
-        # Explicit installations with their own manifests use the kit's own
-        # verifier. Only the pinned public packaging mismatch needs staging.
-        if digest((source / "README.md").read_bytes()) != PUBLIC:
-            if not (source / "nimbus-lift").is_file():
-                raise ValueError("Missing nimbus-lift in NIMBUS_LIFTER.")
-            return source
+        verify(source)
+        return source
+    marker = target / ".nimbus-lifter-rev"
     if target.exists():
-        verify(target)
-        return target
+        if marker.is_file() and marker.read_text().strip() == REV:
+            verify(target)
+            return target
+        shutil.rmtree(target)  # an older staged kit: replaced by the pinned commit
+    tools.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".kit-", dir=tools) as tmp:
-        if source is None:
-            source = Path(tmp) / "public"
-            subprocess.run(["git", "clone", "--quiet", "--no-checkout",
-                            "https://github.com/thebabyhippo303/Nimbus-Lifter.git", source], check=True)
-            subprocess.run(["git", "-C", source, "checkout", "-q", "--detach", REV], check=True)
-        manifest = (source / "SHA256SUMS").read_bytes()
-        if digest(manifest) != SUMS:
-            raise ValueError("Unexpected manifest for the public Kit 07 archive.")
-        public = (source / "README.md").read_bytes()
-        if digest(public) != PUBLIC:
-            raise ValueError("Unexpected public Kit 07 documentation.")
-        # The published revision added a UNI link after sealing the kit.
-        # Keep the complete page next to the byte-identical original.
-        original = public.partition(b"\n## First use\n")[0]
-        if digest(original) != ORIGINAL:
-            raise ValueError("Cannot recover the documented Kit 07 README.")
         staged = Path(tmp) / "kit"
-        staged.mkdir()
-        for line in manifest.decode().splitlines():
-            checksum, name = line.split("  ", 1)
-            dest = staged / name
-            dest.parent.mkdir(exist_ok=True, parents=True)
-            if name == "README.md":
-                dest.write_bytes(original)
-            else:
-                shutil.copyfile(source / name, dest)
-            if digest(dest.read_bytes()) != checksum:
-                raise ValueError(f"Kit verification failed for {name}")
-        shutil.copyfile(source / "LICENSE", staged / "LICENSE")
-        (staged / "README.github.md").write_bytes(public)
-        (staged / "SHA256SUMS").write_bytes(manifest)
-        for cmd in ("nimbus-lift", "nimbus-probe"):
-            (staged / cmd).chmod(0o755)
+        subprocess.run(["git", "clone", "--quiet", "--no-checkout", URL, staged], check=True)
+        subprocess.run(["git", "-C", staged, "checkout", "-q", "--detach", REV], check=True)
+        shutil.rmtree(staged / ".git")
         verify(staged)
+        (staged / ".nimbus-lifter-rev").write_text(REV + "\n")
         staged.rename(target)
     return target
 
