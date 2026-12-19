@@ -1,5 +1,8 @@
 # Hunter × Hunter: Wonder Adventure · PSP to Linux
 
+
+If you stumbled upon this you are viewing a live experiment! Hopefully your favorite games will be finished by us or others (feel free to fork!) Windows and Android come soon. Visit us @ nimbusrecomp.org
+
 A native Linux x86-64 test port of the Japanese **NPJH-50624** release. The [Nimbus Lifter](https://github.com/thebabyhippo303/Nimbus-Lifter) translates your executable to C. This host links the resulting object with [hashi-lib](https://github.com/thebabyhippo303/hashi-lib) and [Eye of Providence](https://github.com/thebabyhippo303/eye-of-providence). You supply your own disc. The repository includes no disc image, extracted game files or translated game code.
 
 [Build and play](#build-and-play) · [Launcher](#launcher) · [Practice](#practice) · [Controls](#controls) · [Replay these scenes](#replay-the-first-area)
